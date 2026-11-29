@@ -46,6 +46,7 @@ class FastMachines : AbstractAddon(
     }
 
     override fun enable() {
+        logger.info("✦ ⚡ Loading FastMachines... ✦ | Maintained by wickidcow | Report issues: https://github.com/$GITHUB_USER/$GITHUB_REPO/issues")
         instance = this
 
         FMRegistry
@@ -113,8 +114,8 @@ class FastMachines : AbstractAddon(
 
     companion object {
 
-        private const val GITHUB_USER = "ybw0014"
-        private const val GITHUB_REPO = "FastMachines"
+        private const val GITHUB_USER = "wickidcow"
+        private const val GITHUB_REPO = "SF_FastMachines"
         private const val GITHUB_BRANCH = "master"
         private const val AUTO_UPDATE_KEY = "auto-update"
         const val DEFAULT_LANG = "en-US"
