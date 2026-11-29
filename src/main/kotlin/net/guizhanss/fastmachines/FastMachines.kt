@@ -46,7 +46,7 @@ class FastMachines : AbstractAddon(
     }
 
     override fun enable() {
-        logger.info("Maintained by wickidcow | Report issues: https://github.com/$GITHUB_USER/$GITHUB_REPO/issues")
+        logger.info("✦ ⚡ Loading FastMachines... ✦ | Maintained by wickidcow | Report issues: https://github.com/$GITHUB_USER/$GITHUB_REPO/issues")
         instance = this
 
         FMRegistry
