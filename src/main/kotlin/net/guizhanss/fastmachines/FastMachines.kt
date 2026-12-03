@@ -1,6 +1,5 @@
 package net.guizhanss.fastmachines
 
-import net.byteflux.libby.Library
 import net.guizhanss.fastmachines.core.FMRegistry
 import net.guizhanss.fastmachines.core.services.ConfigService
 import net.guizhanss.fastmachines.core.services.IntegrationService
@@ -14,7 +13,6 @@ import net.guizhanss.fastmachines.implementation.listeners.PlayerProfileListener
 import net.guizhanss.fastmachines.implementation.listeners.SlimefunRegistryListener
 import net.guizhanss.fastmachines.implementation.setup.ResearchSetup
 import net.guizhanss.fastmachines.implementation.tasks.FastMachineTickingTask
-import net.guizhanss.guizhanlib.libraries.BukkitLibraryManager
 import net.guizhanss.guizhanlib.slimefun.addon.AbstractAddon
 import org.bstats.bukkit.Metrics
 import org.bukkit.Bukkit
@@ -24,28 +22,21 @@ class FastMachines : AbstractAddon(
     GITHUB_USER, GITHUB_REPO, GITHUB_BRANCH, AUTO_UPDATE_KEY
 ) {
 
+    private var librariesLoaded = false
+
     override fun load() {
-        // check if there is central repo prop defined
-        val centralRepo = System.getProperty("centralRepository") ?: "https://repo1.maven.org/maven2/"
-
-        logger.info("Loading libraries, please wait...")
-        logger.info("If you stuck here for a long time, try to specify a mirror repository.")
-        logger.info("Add -DcentralRepository=<url> to the JVM arguments.")
-
-        // download libs
-        val manager = BukkitLibraryManager(this)
-        manager.addRepository(centralRepo)
-        manager.loadLibrary(
-            Library.builder().groupId("org.jetbrains.kotlin").artifactId("kotlin-stdlib").version("2.4.10").build()
-        )
-        manager.loadLibrary(
-            Library.builder().groupId("org.jetbrains.kotlin").artifactId("kotlin-reflect").version("2.4.10").build()
-        )
-
-        logger.info("Loaded all required libraries.")
+        librariesLoaded = false
+        librariesLoaded = RuntimeLibraries.load(this)
     }
 
     override fun enable() {
+        // AbstractAddon logs load() failures but still invokes enable().
+        if (!librariesLoaded) {
+            logger.severe("FastMachines is disabled because its required Kotlin libraries are unavailable.")
+            server.pluginManager.disablePlugin(this)
+            return
+        }
+
         logger.info("✦ ⚡ Loading FastMachines... ✦ | Maintained by wickidcow | Report issues: https://github.com/$GITHUB_USER/$GITHUB_REPO/issues")
         instance = this
 

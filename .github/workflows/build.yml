@@ -12,8 +12,8 @@ permissions:
   contents: write
 
 env:
-  VERSION: "1.0.6"
-  OUTPUT_NAME: "SF_FastMachines1.0.6.jar"
+  VERSION: "1.0.7"
+  OUTPUT_NAME: "SF_FastMachines1.0.7.jar"
 
 concurrency:
   group: fastmachines-${{ github.workflow }}-${{ github.ref }}
@@ -22,6 +22,7 @@ concurrency:
 jobs:
   build-fastmachines:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Check out FastMachines
         uses: actions/checkout@v6
@@ -31,6 +32,8 @@ jobs:
         run: python3 -m unittest discover -s scripts -p 'test_stable_paper_compile_policy.py' -v
       - name: Verify exact-green-master immutable publisher policy and JAR fixtures
         run: python3 -m unittest discover -s scripts -p 'test_verified_master_publisher.py' -v
+      - name: Verify native Kotlin bootstrap gate and rejection controls
+        run: python3 -m unittest discover -s scripts -p 'test_native_bootstrap_gate.py' -v
       - name: Verify English player-facing source
         run: python3 scripts/verify_english.py .
       - name: Check out Slimefun Legacy
@@ -56,18 +59,18 @@ jobs:
           set -euo pipefail
           [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+)*$ ]]
           test "$OUTPUT_NAME" = "SF_FastMachines${VERSION}.jar"
-          grep -Fq 'projectVersion=1.0.6' gradle.properties
+          grep -Fq 'projectVersion=1.0.7' gradle.properties
           grep -Fq 'SF_FastMachines${project.version}.jar' build.gradle.kts
       - name: Verify Paper/Purpur 1.21.11 build
         run: |
           chmod +x gradlew
-          ./gradlew clean build -PslimefunVersion=ALBION-SNAPSHOT -PpaperVersion=1.21.11-R0.1-SNAPSHOT -PtargetJvm=21 -PprojectVersion=1.0.6 --no-daemon
+          ./gradlew clean build -PslimefunVersion=ALBION-SNAPSHOT -PpaperVersion=1.21.11-R0.1-SNAPSHOT -PtargetJvm=21 -PprojectVersion=1.0.7 --no-daemon
       - name: Verify Paper/Purpur 26.2 build
-        run: ./gradlew clean build -PslimefunVersion=ALBION-SNAPSHOT -PpaperVersion=26.2.build.+ -PtargetJvm=25 -PprojectVersion=1.0.6 --no-daemon
+        run: ./gradlew clean build -PslimefunVersion=ALBION-SNAPSHOT -PpaperVersion=26.2.build.+ -PtargetJvm=25 -PprojectVersion=1.0.7 --no-daemon
       - name: Verify stable Paper 26.3 primary API source compatibility
-        run: ./gradlew clean build -PslimefunVersion=ALBION-SNAPSHOT -PpaperVersion=26.3.build.230-stable -PtargetJvm=25 -PprojectVersion=1.0.6 --no-daemon
+        run: ./gradlew clean build -PslimefunVersion=ALBION-SNAPSHOT -PpaperVersion=26.3.build.230-stable -PtargetJvm=25 -PprojectVersion=1.0.7 --no-daemon
       - name: Build universal release JAR from 1.21.11 baseline
-        run: ./gradlew clean build -PslimefunVersion=ALBION-SNAPSHOT -PpaperVersion=1.21.11-R0.1-SNAPSHOT -PtargetJvm=21 -PprojectVersion=1.0.6 --no-daemon
+        run: ./gradlew clean build -PslimefunVersion=ALBION-SNAPSHOT -PpaperVersion=1.21.11-R0.1-SNAPSHOT -PtargetJvm=21 -PprojectVersion=1.0.7 --no-daemon
       - name: Stage and verify canonical shaded JAR
         shell: bash
         run: |
@@ -89,6 +92,60 @@ jobs:
           javap -verbose -classpath "dist/${OUTPUT_NAME}" net.guizhanss.fastmachines.FastMachines | grep -Fq 'major version: 65'
           sha256sum "dist/${OUTPUT_NAME}"
           python3 scripts/verify_immutable_release_jar.py "dist/${OUTPUT_NAME}" "$VERSION" "$(sha256sum "dist/${OUTPUT_NAME}" | cut -d' ' -f1)"
+      - name: Build exact Slimefun Legacy runtime for native bootstrap
+        working-directory: .deps/Slimefun-Legacy
+        shell: bash
+        run: |
+          set -euo pipefail
+          export SOURCE_COMMIT="$(git rev-parse HEAD)"
+          export SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
+          CORE_VERSION="$(sed -n 's/^projectVersion=//p' gradle.properties | head -n 1 | tr -d '\r')"
+          [[ "$CORE_VERSION" =~ ^[0-9]+(\.[0-9]+)+$ ]]
+          ./gradlew clean shadowJar -PprojectVersion="$CORE_VERSION" --no-daemon --no-build-cache --no-configuration-cache
+          CORE_JAR="$(find build/libs -maxdepth 1 -type f -name 'Slimefun-*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' -print -quit)"
+          test -s "$CORE_JAR"
+          python3 scripts/check_bytecode_target.py "$CORE_JAR" --expected-java 21 --all-classes
+          python3 scripts/verify_release_artifact.py "$CORE_JAR" --root .
+          mkdir -p "$GITHUB_WORKSPACE/native-bootstrap-inputs"
+          cp "$CORE_JAR" "$GITHUB_WORKSPACE/native-bootstrap-inputs/Slimefun-Legacy.jar"
+          printf '%s\n' "$SOURCE_COMMIT" > "$GITHUB_WORKSPACE/native-bootstrap-inputs/core-source.txt"
+          printf '%s\n' "$CORE_VERSION" > "$GITHUB_WORKSPACE/native-bootstrap-inputs/core-version.txt"
+      - name: Set up Java 21 native runtime
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Verify isolated Kotlin bootstrap on Paper 1.21.11
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .deps/Slimefun-Legacy/scripts/runtime_download.sh
+          PAPER_BOOTSTRAP_URL="$(python3 -c 'from scripts.native_bootstrap_probe import PAPER_URL; print(PAPER_URL)')"
+          runtime_download "$PAPER_BOOTSTRAP_URL" "$RUNNER_TEMP/fastmachines-paper-1.21.11-132.jar"
+          python3 scripts/native_bootstrap_probe.py \
+            --addon "dist/${OUTPUT_NAME}" --addon-version "$VERSION" \
+            --addon-source "$(git rev-parse HEAD)" \
+            --core native-bootstrap-inputs/Slimefun-Legacy.jar \
+            --core-source "$(cat native-bootstrap-inputs/core-source.txt)" \
+            --core-version "$(cat native-bootstrap-inputs/core-version.txt)" \
+            --server-jar "$RUNNER_TEMP/fastmachines-paper-1.21.11-132.jar" \
+            --java-home "$JAVA_HOME" --work-dir "$RUNNER_TEMP/fastmachines-native-bootstrap"
+      - name: Retain exact native bootstrap evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fastmachines-native-bootstrap
+          path: |
+            ${{ runner.temp }}/fastmachines-native-bootstrap/*.json
+            ${{ runner.temp }}/fastmachines-native-bootstrap/*.log
+            ${{ runner.temp }}/fastmachines-native-bootstrap/FastMachinesBootstrapProbe.jar
+            ${{ runner.temp }}/fastmachines-native-bootstrap/positive/plugins/FastMachinesBootstrapProbe/*
+            ${{ runner.temp }}/fastmachines-native-bootstrap/negative/plugins/FastMachinesBootstrapProbe/*
+            native-bootstrap-inputs/Slimefun-Legacy.jar
+            native-bootstrap-inputs/core-source.txt
+            native-bootstrap-inputs/core-version.txt
+            dist/${{ env.OUTPUT_NAME }}
+          if-no-files-found: error
       - name: Upload canonical raw JAR artifact
         uses: actions/upload-artifact@v7
         with:

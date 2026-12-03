@@ -1,0 +1,9 @@
+name: FastMachinesBootstrapProbe
+version: '1.0'
+main: net.guizhanss.fastmachines.validation.BootstrapProbe
+api-version: '1.21.11'
+depend: [Slimefun]
+softdepend: [FastMachines]
+commands:
+  fmbootstrap:
+    description: Isolated CI bootstrap verification
