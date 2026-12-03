@@ -24,6 +24,7 @@ import zipfile
 
 PAPER_URL = "https://fill-data.papermc.io/v1/objects/5ffef465eeeb5f2a3c23a24419d97c51afd7dbb4923ff42df9a3f58bba1ccfba/paper-1.21.11-132.jar"
 PAPER_SHA256 = "5ffef465eeeb5f2a3c23a24419d97c51afd7dbb4923ff42df9a3f58bba1ccfba"
+DOWNLOAD_USER_AGENT = "FastMachines-Native-Validation/1.0 (https://github.com/wickidcow/SF_FastMachines)"
 KOTLIN_VERSION = "2.4.10"
 SUCCESS_LOG = "[FastMachines] Loaded all required libraries."
 FAILURE_LOG = "Required Kotlin libraries could not be loaded; FastMachines will remain disabled."
@@ -139,12 +140,18 @@ def validate_shutdown(output, code):
 
 
 def download_server(path):
+    request = urllib.request.Request(PAPER_URL, headers={"User-Agent": DOWNLOAD_USER_AGENT})
     for attempt in range(4):
         try:
-            with urllib.request.urlopen(PAPER_URL, timeout=45) as response:
+            with urllib.request.urlopen(request, timeout=45) as response:
                 path.write_bytes(response.read())
             require(identity(path)["sha256"] == PAPER_SHA256, "Pinned Paper server digest mismatch")
             return
+        except urllib.error.HTTPError as failure:
+            # Never repeat a denied/missing request, change the pin, or weaken TLS.
+            if failure.code not in {429, 500, 502, 503, 504} or attempt == 3:
+                raise
+            time.sleep(attempt + 1)
         except (urllib.error.URLError, TimeoutError):
             if attempt == 3:
                 raise

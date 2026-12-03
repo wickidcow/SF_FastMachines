@@ -5,10 +5,13 @@ Fixtures exercise evidence rejection and workflow mutations. They do not claim
 to execute a native server; the workflow runs that proof before raw upload.
 """
 import importlib.util
+import hashlib
+import io
 from pathlib import Path
 import re
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 
@@ -53,15 +56,21 @@ def verify_workflow(text):
     native = blocks[NATIVE]
     for fragment in (
         "set -euo pipefail", "python3 scripts/native_bootstrap_probe.py",
+        "source .deps/Slimefun-Legacy/scripts/runtime_download.sh",
+        "PAPER_BOOTSTRAP_URL=\"$(python3 -c 'from scripts.native_bootstrap_probe import PAPER_URL; print(PAPER_URL)')\"",
+        'runtime_download "$PAPER_BOOTSTRAP_URL" "$RUNNER_TEMP/fastmachines-paper-1.21.11-132.jar"',
         '--addon "dist/${OUTPUT_NAME}" --addon-version "$VERSION"',
         '--addon-source "$(git rev-parse HEAD)"',
         "--core native-bootstrap-inputs/Slimefun-Legacy.jar",
         '--core-source "$(cat native-bootstrap-inputs/core-source.txt)"',
         '--core-version "$(cat native-bootstrap-inputs/core-version.txt)"',
+        '--server-jar "$RUNNER_TEMP/fastmachines-paper-1.21.11-132.jar"',
         '--java-home "$JAVA_HOME" --work-dir "$RUNNER_TEMP/fastmachines-native-bootstrap"',
     ):
         if fragment not in native:
             raise ValueError("Native gate lost exact input/runtime binding: " + fragment)
+    if native.index('runtime_download "$PAPER_BOOTSTRAP_URL"') > native.index("python3 scripts/native_bootstrap_probe.py"):
+        raise ValueError("Pinned runtime provisioning must precede native verification")
     for name in (CORE, JAVA, NATIVE, UPLOAD):
         block = blocks[name]
         if re.search(r"(?m)^        (?:if|continue-on-error):", block) or "|| true" in block or "|| :" in block:
@@ -144,6 +153,15 @@ class NativeWorkflowContractTest(unittest.TestCase):
 
     def test_native_gate_requires_rejection_tests(self):
         self.mutate("test_native_bootstrap_gate.py' -v", "test_missing_gate.py' -v")
+
+    def test_runtime_download_helper_cannot_be_removed(self):
+        self.mutate("source .deps/Slimefun-Legacy/scripts/runtime_download.sh", "echo downloader-skipped")
+
+    def test_runtime_url_must_come_from_the_same_pin(self):
+        self.mutate("from scripts.native_bootstrap_probe import PAPER_URL; print(PAPER_URL)", "print('https://example.invalid/latest.jar')")
+
+    def test_downloaded_pinned_runtime_must_be_the_native_input(self):
+        self.mutate('--server-jar "$RUNNER_TEMP/fastmachines-paper-1.21.11-132.jar"', '--server-jar /tmp/other.jar')
 
 
 class NativeReceiptRejectionTest(unittest.TestCase):
@@ -300,6 +318,53 @@ class NativeInputProvenanceTest(unittest.TestCase):
             write_core()
             with self.assertRaises(RuntimeError):
                 probe.verify_input_metadata(core, addon, source, "4.1.83", "1.0.8")
+
+
+class NativeRuntimeDownloadTest(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.destination = Path(self.temporary.name) / "paper.jar"
+        self.payload = b"synthetic transport fixture; not a server"
+        self.digest = hashlib.sha256(self.payload).hexdigest()
+
+    def test_explicit_project_identity_and_exact_url(self):
+        with patch.object(probe, "PAPER_SHA256", self.digest), \
+                patch.object(probe.urllib.request, "urlopen", return_value=io.BytesIO(self.payload)) as download:
+            probe.download_server(self.destination)
+        request = download.call_args.args[0]
+        self.assertEqual(request.full_url, probe.PAPER_URL)
+        self.assertEqual(request.get_header("User-agent"), probe.DOWNLOAD_USER_AGENT)
+        self.assertIn("https://github.com/wickidcow/SF_FastMachines", request.get_header("User-agent"))
+        self.assertEqual(self.destination.read_bytes(), self.payload)
+
+    def test_denied_or_missing_download_is_not_retried(self):
+        for code in (401, 403, 404):
+            failure = probe.urllib.error.HTTPError(probe.PAPER_URL, code, "denied", {}, None)
+            with self.subTest(code=code), patch.object(probe.urllib.request, "urlopen", side_effect=failure) as download, \
+                    patch.object(probe.time, "sleep") as sleep:
+                with self.assertRaises(probe.urllib.error.HTTPError):
+                    probe.download_server(self.destination)
+                self.assertEqual(download.call_count, 1)
+                sleep.assert_not_called()
+
+    def test_hash_mismatch_never_retries_or_accepts_bytes(self):
+        with patch.object(probe, "PAPER_SHA256", "0" * 64), \
+                patch.object(probe.urllib.request, "urlopen", return_value=io.BytesIO(self.payload)) as download:
+            with self.assertRaisesRegex(RuntimeError, "digest mismatch"):
+                probe.download_server(self.destination)
+            self.assertEqual(download.call_count, 1)
+
+    def test_transient_retry_keeps_identical_url_and_identity(self):
+        failure = probe.urllib.error.HTTPError(probe.PAPER_URL, 429, "limited", {}, None)
+        with patch.object(probe, "PAPER_SHA256", self.digest), \
+                patch.object(probe.urllib.request, "urlopen", side_effect=[failure, io.BytesIO(self.payload)]) as download, \
+                patch.object(probe.time, "sleep") as sleep:
+            probe.download_server(self.destination)
+        self.assertEqual(download.call_count, 2)
+        self.assertTrue(all(call.args[0].full_url == probe.PAPER_URL for call in download.call_args_list))
+        self.assertTrue(all(call.args[0].get_header("User-agent") == probe.DOWNLOAD_USER_AGENT for call in download.call_args_list))
+        sleep.assert_called_once_with(1)
 
 
 if __name__ == "__main__":

@@ -119,12 +119,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          source .deps/Slimefun-Legacy/scripts/runtime_download.sh
+          PAPER_BOOTSTRAP_URL="$(python3 -c 'from scripts.native_bootstrap_probe import PAPER_URL; print(PAPER_URL)')"
+          runtime_download "$PAPER_BOOTSTRAP_URL" "$RUNNER_TEMP/fastmachines-paper-1.21.11-132.jar"
           python3 scripts/native_bootstrap_probe.py \
             --addon "dist/${OUTPUT_NAME}" --addon-version "$VERSION" \
             --addon-source "$(git rev-parse HEAD)" \
             --core native-bootstrap-inputs/Slimefun-Legacy.jar \
             --core-source "$(cat native-bootstrap-inputs/core-source.txt)" \
             --core-version "$(cat native-bootstrap-inputs/core-version.txt)" \
+            --server-jar "$RUNNER_TEMP/fastmachines-paper-1.21.11-132.jar" \
             --java-home "$JAVA_HOME" --work-dir "$RUNNER_TEMP/fastmachines-native-bootstrap"
       - name: Retain exact native bootstrap evidence
         if: always()
