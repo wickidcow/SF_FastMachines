@@ -14,7 +14,13 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.jar.JarFile;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.BundleMeta;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.ConsoleCommandSender;
@@ -82,6 +88,8 @@ public final class BootstrapProbe extends JavaPlugin {
             require(addon != null && addon.isEnabled(), "FastMachines must enable");
             require(registered > 0 && plugins.equals(allowed), "FastMachines must register its own items");
             ClassLoader loader = addon.getClass().getClassLoader();
+            verifyIngredientIdentity(loader);
+            receipt.put("ingredient_identity", "PASS");
             Class<?> kotlinVersion = Class.forName("kotlin.KotlinVersion", true, loader);
             String version = kotlinVersion.getField("CURRENT").get(null).toString();
             require(KOTLIN_VERSION.equals(version), "stdlib version mismatch: " + version);
@@ -111,6 +119,46 @@ public final class BootstrapProbe extends JavaPlugin {
         Files.writeString(file, json(receipt));
         getLogger().info("FM_BOOTSTRAP_PASS mode=" + mode + " boot=" + boot + " token=" + token
                 + " pid=" + receipt.get("pid"));
+    }
+
+    // The probe compiles without FastMachines or Kotlin so the missing-runtime control stays isolated.
+    private static void verifyIngredientIdentity(ClassLoader loader) throws Exception {
+        var wrapper = Class.forName("net.guizhanss.fastmachines.core.items.ItemWrapper", true, loader);
+        var companion = wrapper.getField("Companion").get(null);
+        var wrap = companion.getClass().getMethod("of", ItemStack.class);
+        var matches = Class.forName("net.guizhanss.fastmachines.utils.items.ItemExtKt", true, loader)
+                .getMethod("isSimilarTo", wrapper, ItemStack.class, boolean.class);
+        var paper = new ItemStack(Material.PAPER, 6);
+        paper.editMeta(meta -> {
+            meta.displayName(Component.text("Original"));
+            meta.lore(java.util.List.of(Component.text("one")));
+        });
+        var plain = wrap.invoke(companion, paper);
+        var changed = paper.clone();
+        changed.editMeta(meta -> meta.lore(java.util.List.of(Component.text("two"))));
+        require((boolean) matches.invoke(null, plain, changed, false), "optional lore rejected");
+        require(!(boolean) matches.invoke(null, plain, changed, true), "strict lore ignored");
+        changed.editMeta(meta -> meta.displayName(Component.text("Different")));
+        require(!(boolean) matches.invoke(null, plain, changed, false), "vanilla name ignored");
+
+        Slimefun.getItemDataService().setItemData(paper, "FM_PROBE");
+        Slimefun.getItemDataService().setItemData(changed, "FM_PROBE");
+        var tagged = wrap.invoke(companion, paper);
+        require((boolean) matches.invoke(null, tagged, changed, false), "same-ID presentation rejected");
+        changed.editMeta(meta -> meta.getPersistentDataContainer()
+                .set(new NamespacedKey("fixture", "stock"), PersistentDataType.LONG, 91L));
+        require(!(boolean) matches.invoke(null, tagged, changed, false), "stock identity ignored");
+
+        var bundle = new ItemStack(Material.BUNDLE);
+        Slimefun.getItemDataService().setItemData(bundle, "FM_CONTAINER");
+        bundle.editMeta(BundleMeta.class, meta -> meta.addItem(new ItemStack(Material.DIAMOND)));
+        var filled = wrap.invoke(companion, bundle);
+        var different = bundle.clone();
+        different.editMeta(BundleMeta.class, meta -> meta.addItem(new ItemStack(Material.GOLD_INGOT)));
+        require((boolean) matches.invoke(null, filled, bundle, false), "unchanged contents rejected");
+        require(!(boolean) matches.invoke(null, filled, different, false), "different contents accepted");
+        require(paper.getAmount() == 6 && ((BundleMeta) bundle.getItemMeta()).getItems().size() == 1,
+                "matching mutated its input");
     }
 
     private static void verifyOrigin(Path server, Class<?> type, ClassLoader loader, String key, String artifact,
