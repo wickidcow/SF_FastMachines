@@ -20,7 +20,7 @@ class InfinityExpansion2EnergyCrafterRecipeLoader(
     override fun beforeLoad() {
         val sfItem = getById(id)
         if (sfItem !is AbstractEnergyCraftingMachine) {
-            FastMachines.debug("The item $id is not an AbstractEnergyCraftingMachine.")
+            FastMachines.debugLazy { "The item $id is not an AbstractEnergyCraftingMachine." }
             return
         }
 

@@ -1,6 +1,5 @@
 package net.guizhanss.fastmachines.implementation.listeners
 
-import me.mrCookieSlime.Slimefun.api.BlockStorage
 import net.guizhanss.fastmachines.FastMachines
 import net.guizhanss.fastmachines.core.items.attributes.NotACauldron
 import org.bukkit.event.EventHandler
@@ -17,7 +16,7 @@ class CauldronListener(plugin: FastMachines) : Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     fun onCauldronLevelChange(event: CauldronLevelChangeEvent) {
-        if (BlockStorage.check(event.block) is NotACauldron) {
+        if (registeredMachine(event.block.location) is NotACauldron) {
             event.isCancelled = true
         }
     }

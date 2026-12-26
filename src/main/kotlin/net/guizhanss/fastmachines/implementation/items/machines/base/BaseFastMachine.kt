@@ -120,10 +120,10 @@ abstract class BaseFastMachine(
 
     override fun register(addon: SlimefunAddon) {
         if (!registerPrecondition()) {
-            FastMachines.debug("Skipping registration of ${this.id} due to precondition failure.")
+            FastMachines.debugLazy { "Skipping registration of ${this.id} due to precondition failure." }
             return
         }
-        FastMachines.debug("Registering ${this.id}...")
+        FastMachines.debugLazy { "Registering ${this.id}..." }
         super.register(addon)
     }
 

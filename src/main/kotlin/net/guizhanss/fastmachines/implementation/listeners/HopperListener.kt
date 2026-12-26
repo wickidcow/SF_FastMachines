@@ -1,6 +1,5 @@
 package net.guizhanss.fastmachines.implementation.listeners
 
-import me.mrCookieSlime.Slimefun.api.BlockStorage
 import net.guizhanss.fastmachines.FastMachines
 import net.guizhanss.fastmachines.core.items.attributes.NotAHopper
 import org.bukkit.event.EventHandler
@@ -21,7 +20,7 @@ class HopperListener(plugin: FastMachines) : Listener {
 
         val loc = e.inventory.location ?: return
 
-        val sfItem = BlockStorage.check(loc)
+        val sfItem = registeredMachine(loc)
         if (sfItem is NotAHopper) {
             e.isCancelled = true
         }
@@ -30,9 +29,9 @@ class HopperListener(plugin: FastMachines) : Listener {
     @EventHandler
     fun onMoveItem(e: InventoryMoveItemEvent) {
         val sourceBlocked = e.source.type == InventoryType.HOPPER &&
-            e.source.location?.let { BlockStorage.check(it) is NotAHopper } == true
+            e.source.location?.let { registeredMachine(it) is NotAHopper } == true
         val destinationBlocked = e.destination.type == InventoryType.HOPPER &&
-            e.destination.location?.let { BlockStorage.check(it) is NotAHopper } == true
+            e.destination.location?.let { registeredMachine(it) is NotAHopper } == true
 
         if (sourceBlocked || destinationBlocked) {
             e.isCancelled = true

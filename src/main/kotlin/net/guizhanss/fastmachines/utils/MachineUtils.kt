@@ -38,7 +38,7 @@ fun BlockMenu.consumeChoice(choice: RecipeChoice, amount: Int, slots: List<Int>)
     if (amount <= 0) return
     val requiredPerCraft = choice.choices.values.distinct().single()
     var remaining = requiredPerCraft * amount
-    FastMachines.debug("Consuming $remaining item(s) for choice $choice")
+    FastMachines.debugLazy { "Consuming $remaining item(s) for choice $choice" }
 
     for (slot in slots) {
         if (remaining <= 0) break
