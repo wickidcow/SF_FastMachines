@@ -29,9 +29,9 @@ abstract class RecipeLoader(
 
     open fun load() {
         rawRecipes.clear()
-        FastMachines.debug("Pre-processing recipes for ${machine.id}...")
+        FastMachines.debugLazy { "Pre-processing recipes for ${machine.id}..." }
         beforeLoad()
-        FastMachines.debug("Loading recipes for ${machine.id}...")
+        FastMachines.debugLazy { "Loading recipes for ${machine.id}..." }
         if (enableRandomRecipes) {
             loadWithRandomRecipes()
         } else {
@@ -40,14 +40,12 @@ abstract class RecipeLoader(
     }
 
     private fun loadWithRandomRecipes() {
-        sortRecipes()
-
-        val groupedRecipes = rawRecipes.groupBy { it.inputKey() }
+        val groupedRecipes = sortRecipes().groupBy({ it.first }, { it.second })
 
         groupedRecipes.forEach { (inputKey, recipes) ->
             try {
                 FastMachines.debug("===============")
-                FastMachines.debug("Processing recipes with input key: $inputKey")
+                FastMachines.debugLazy { "Processing recipes with input key: $inputKey" }
 
                 val input = recipes.first().inputs.first()
                 val outputs = recipes.map { it.output }.flatten().filter { !it.isDisabled() }
@@ -57,15 +55,15 @@ abstract class RecipeLoader(
                     return@forEach
                 }
 
-                FastMachines.debug("  - Input: $input")
-                FastMachines.debug("  - Outputs: $outputs")
+                FastMachines.debugLazy { "  - Input: $input" }
+                FastMachines.debugLazy { "  - Outputs: $outputs" }
 
                 val recipe = if (outputs.size > 1) {
                     RandomRecipe(input, outputs)
                 } else {
                     StandardRecipe(listOf(input), outputs.first())
                 }
-                FastMachines.debug("  - Created recipe: $recipe")
+                FastMachines.debugLazy { "  - Created recipe: $recipe" }
                 machine.addRecipe(recipe)
             } catch (e: Exception) {
                 FastMachines.log(
@@ -88,7 +86,7 @@ abstract class RecipeLoader(
             try {
 
                 FastMachines.debug("===============")
-                FastMachines.debug("Processing raw recipe (${index + 1}/${rawRecipes.size}): $rawRecipe")
+                FastMachines.debugLazy { "Processing raw recipe (${index + 1}/${rawRecipes.size}): $rawRecipe" }
 
                 if (rawRecipe.output.size > 1) {
                     FastMachines.debug("  - Unexpected multiple outputs, skipping")
@@ -104,7 +102,7 @@ abstract class RecipeLoader(
                 }
 
                 val recipe = StandardRecipe(rawRecipe.inputs, outputItem)
-                FastMachines.debug("  - Created recipe: $recipe")
+                FastMachines.debugLazy { "  - Created recipe: $recipe" }
                 machine.addRecipe(recipe)
             } catch (e: Exception) {
                 FastMachines.log(
@@ -120,12 +118,15 @@ abstract class RecipeLoader(
         }
     }
 
-    private fun sortRecipes() {
-        rawRecipes.sortWith(compareBy { it.inputKey() })
-        FastMachines.debug("Sorted raw recipes:")
-        rawRecipes.forEachIndexed { index, rawRecipe ->
-            FastMachines.debug("  (${index + 1}/${rawRecipes.size}): $rawRecipe")
+    private fun sortRecipes(): List<Pair<String, RawRecipe>> {
+        val ordered = rawRecipes.sortByInputKey { it.inputKey() }
+        if (FastMachines.debugEnabled()) {
+            FastMachines.debug("Sorted raw recipes:")
+            rawRecipes.forEachIndexed { index, rawRecipe ->
+                FastMachines.debugLazy { "  (${index + 1}/${rawRecipes.size}): $rawRecipe" }
+            }
         }
+        return ordered
     }
 
     private fun RawRecipe.inputKey(): String {
@@ -136,4 +137,11 @@ abstract class RecipeLoader(
         }.sorted()
         return sortedInputChoices.joinToString("||")
     }
+}
+
+// Keys only live for this load. Equal inputs keep their registration order and duplicate outputs.
+internal inline fun <T> MutableList<T>.sortByInputKey(key: (T) -> String): List<Pair<String, T>> {
+    val ordered = map { key(it) to it }.sortedBy { it.first }
+    ordered.forEachIndexed { index, entry -> this[index] = entry.second }
+    return ordered
 }

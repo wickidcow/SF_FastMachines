@@ -17,7 +17,7 @@ class SlimefunRegistryListener(plugin: FastMachines) : Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     fun onRegistryLoaded(e: SlimefunItemRegistryFinalizedEvent) {
         for (machine in FMRegistry.enabledFastMachines) {
-            FastMachines.debug("Registering recipes for ${machine.javaClass.simpleName}")
+            FastMachines.debugLazy { "Registering recipes for ${machine.javaClass.simpleName}" }
             try {
                 machine.recipeLoader.load()
                 machine.lockRecipes()

@@ -67,9 +67,9 @@ class FastMachineCache(
         if (inputs == lastInputs) return
         lastInputs = inputs
 
-        FastMachines.debug("Checking outputs for ${machine.javaClass.simpleName} at $pos")
-        FastMachines.debug("Inputs: $inputs")
-        FastMachines.debug("Recipe count: ${machine.recipes.size}")
+        FastMachines.debugLazy { "Checking outputs for ${machine.javaClass.simpleName} at $pos" }
+        FastMachines.debugLazy { "Inputs: $inputs" }
+        FastMachines.debugLazy { "Recipe count: ${machine.recipes.size}" }
 
         val possibleRecipes = machine.recipes.filter { recipe ->
             !recipe.isDisabledIn(pos.world) && recipe.inputs.all { choice ->
@@ -77,7 +77,7 @@ class FastMachineCache(
             }
         }
 
-        FastMachines.debug("Possible recipes: $possibleRecipes")
+        FastMachines.debugLazy { "Possible recipes: $possibleRecipes" }
 
         // check amount
         availableRecipes = possibleRecipes.associateWith { recipe ->
@@ -87,7 +87,7 @@ class FastMachineCache(
         // Keep the player's selected recipe when materials temporarily run out.
         // The craft button will report that materials are missing and the same recipe
         // becomes immediately craftable again when its inputs are replenished.
-        FastMachines.debug("Available recipes: $availableRecipes")
+        FastMachines.debugLazy { "Available recipes: $availableRecipes" }
         needUpdateMenu = true
     }
 
@@ -175,9 +175,9 @@ class FastMachineCache(
 
         val useEnergy = FastMachines.configService.fmUseEnergy.value
         val energyPerCraft = machine.energyPerUse
-        val currentEnergy = if (useEnergy && energyPerCraft > 0) machine.getCharge(pos.location) else 0
+        val currentEnergy = if (useEnergy && energyPerCraft > 0) machine.getChargeLong(pos.location) else 0L
         if (useEnergy && energyPerCraft > 0) {
-            actualCrafts = actualCrafts.coerceAtMost(currentEnergy / energyPerCraft)
+            actualCrafts = limitCraftsByEnergy(actualCrafts, currentEnergy, energyPerCraft)
             if (actualCrafts <= 0) {
                 FastMachines.localization.sendMessage(p, "not-enough-energy")
                 return
@@ -194,7 +194,7 @@ class FastMachineCache(
         // Inputs and energy are changed only after the final synchronous validation.
         menu.consumeItems(consumptionPlan, *BaseFastMachine.INPUT_SLOTS)
         if (useEnergy && energyPerCraft > 0) {
-            machine.setCharge(pos.location, currentEnergy - actualCrafts * energyPerCraft)
+            machine.setCharge(pos.location, chargeAfterCrafts(currentEnergy, actualCrafts, energyPerCraft))
         }
 
         // add outputs
@@ -211,3 +211,12 @@ class FastMachineCache(
         needUpdateMenu = true
     }
 }
+
+// Clamp the craft count before narrowing. Stored charge and the debit must both stay 64-bit.
+internal fun limitCraftsByEnergy(requested: Int, charge: Long, cost: Int): Int {
+    if (cost <= 0) return requested
+    return minOf(requested.toLong(), charge.coerceAtLeast(0L) / cost).toInt()
+}
+
+internal fun chargeAfterCrafts(charge: Long, crafts: Int, cost: Int): Long =
+    charge - crafts.toLong() * cost

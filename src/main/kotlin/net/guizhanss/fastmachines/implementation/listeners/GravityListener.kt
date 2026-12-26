@@ -1,6 +1,5 @@
 package net.guizhanss.fastmachines.implementation.listeners
 
-import me.mrCookieSlime.Slimefun.api.BlockStorage
 import net.guizhanss.fastmachines.FastMachines
 import net.guizhanss.fastmachines.core.items.attributes.NotAnAnvil
 import org.bukkit.Tag
@@ -19,7 +18,7 @@ class GravityListener(plugin: FastMachines) : Listener {
         val affectedBlock = e.block
         if (!Tag.ANVIL.isTagged(affectedBlock.type)) return
 
-        val sfItem = BlockStorage.check(affectedBlock) ?: return
+        val sfItem = registeredMachine(affectedBlock.location) ?: return
         if (sfItem is NotAnAnvil) {
             e.isCancelled = true
         }

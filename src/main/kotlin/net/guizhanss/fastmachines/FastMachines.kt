@@ -133,9 +133,16 @@ class FastMachines : AbstractAddon(
             instance.logger.log(level, ex) { message }
         }
 
+        internal fun debugEnabled(): Boolean =
+            Companion::configService.isInitialized && configService.debug.value
+
         fun debug(message: String) {
-            if (!Companion::configService.isInitialized || !configService.debug.value) return
-            log(Level.INFO, "[DEBUG] $message")
+            debugLazy { message }
+        }
+
+        // Formatting a recipe can serialize every ItemStack and its entire persistent data container.
+        internal inline fun debugLazy(message: () -> String) {
+            if (debugEnabled()) log(Level.INFO, "[DEBUG] ${message()}")
         }
     }
 }
