@@ -4,6 +4,7 @@ import io.github.thebusybiscuit.slimefun4.api.items.ItemGroup;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItemStack;
 import io.github.thebusybiscuit.slimefun4.api.recipes.RecipeType;
 import io.github.thebusybiscuit.slimefun4.implementation.Slimefun;
+import io.github.thebusybiscuit.slimefun4.utils.itemstack.ItemStackWrapper;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.Files;
@@ -226,12 +227,20 @@ public final class BootstrapProbe extends JavaPlugin {
 
         Slimefun.getItemDataService().setItemData(paper, "FM_PROBE");
         Slimefun.getItemDataService().setItemData(changed, "FM_PROBE");
+        var definition = new SlimefunItemStack("FM_PROBE", paper);
+        var exactDefinition = wrap.invoke(companion, definition);
+        require((boolean) matches.invoke(null, exactDefinition, new ItemStack(definition), true),
+                "Bukkit copy of a Slimefun ingredient rejected");
+        require((boolean) matches.invoke(null, exactDefinition, ItemStackWrapper.wrap(definition), true),
+                "Read-only Slimefun ingredient rejected");
         var tagged = wrap.invoke(companion, paper);
         require((boolean) matches.invoke(null, tagged, changed, false), "same-ID presentation rejected");
         changed.editMeta(meta -> meta.getPersistentDataContainer()
                 .set(new NamespacedKey("fixture", "stock"), PersistentDataType.LONG, 91L));
         require(!(boolean) matches.invoke(null, tagged, changed, false), "stock identity ignored");
 
+        require(!(boolean) matches.invoke(null, tagged, ItemStackWrapper.wrap(changed), false),
+                "Read-only view lost typed stock");
         var bundle = new ItemStack(Material.BUNDLE);
         Slimefun.getItemDataService().setItemData(bundle, "FM_CONTAINER");
         bundle.editMeta(BundleMeta.class, meta -> meta.addItem(new ItemStack(Material.DIAMOND)));
