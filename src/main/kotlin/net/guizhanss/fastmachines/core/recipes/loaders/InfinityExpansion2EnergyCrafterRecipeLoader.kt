@@ -2,6 +2,7 @@ package net.guizhanss.fastmachines.core.recipes.loaders
 
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItem.getById
 import net.guizhanss.fastmachines.FastMachines
+import net.guizhanss.fastmachines.core.recipes.choices.CraftingChoice
 import net.guizhanss.fastmachines.core.recipes.choices.ExactChoice
 import net.guizhanss.fastmachines.core.recipes.raw.RawRecipe
 import net.guizhanss.fastmachines.implementation.items.machines.base.BaseFastMachine
@@ -27,7 +28,7 @@ class InfinityExpansion2EnergyCrafterRecipeLoader(
         for (recipe in sfItem.recipes) {
             rawRecipes.add(
                 RawRecipe(
-                    recipe.recipe.toList().countItems().map { (item, amount) -> ExactChoice(item, amount) },
+                    recipe.recipe.toList().countItems().map { (item, amount) -> CraftingChoice(ExactChoice(item, amount)) },
                     listOf(recipe.output)
                 )
             )

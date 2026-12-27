@@ -2,6 +2,7 @@ package net.guizhanss.fastmachines.core.recipes.loaders
 
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItem
 import io.github.thebusybiscuit.slimefun4.core.multiblocks.MultiBlockMachine
+import net.guizhanss.fastmachines.core.recipes.choices.CraftingChoice
 import net.guizhanss.fastmachines.core.recipes.choices.ExactChoice
 import net.guizhanss.fastmachines.core.recipes.raw.RawRecipe
 import net.guizhanss.fastmachines.implementation.items.machines.base.BaseFastMachine
@@ -23,8 +24,12 @@ class SlimefunMultiblockRecipeLoader(
         val recipes = mbm.recipes
         require(recipes.size % 2 == 0) { "The multiblock machine $id has invalid recipe list." }
 
+        val workbench = id == "ENHANCED_CRAFTING_TABLE" || id == "MAGIC_WORKBENCH" || id == "ARMOR_FORGE"
         for (i in recipes.indices step 2) {
-            val input = recipes[i].asList().countItems().map { (item, amount) -> ExactChoice(item, amount) }
+            val input = recipes[i].asList().countItems().map { (item, amount) ->
+                val exact = ExactChoice(item, amount)
+                if (workbench) CraftingChoice(exact) else exact
+            }
             val output = recipes[i + 1].toList()
 
             rawRecipes.add(RawRecipe(input, output))
