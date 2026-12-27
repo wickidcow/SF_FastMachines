@@ -24,7 +24,7 @@ class SlimefunMultiblockRecipeLoader(
         require(recipes.size % 2 == 0) { "The multiblock machine $id has invalid recipe list." }
 
         for (i in recipes.indices step 2) {
-            val input = recipes[i].filterNotNull().countItems().map { (item, amount) -> ExactChoice(item, amount) }
+            val input = recipes[i].asList().countItems().map { (item, amount) -> ExactChoice(item, amount) }
             val output = recipes[i + 1].toList()
 
             rawRecipes.add(RawRecipe(input, output))

@@ -18,7 +18,8 @@ fun ItemWrapper?.isSimilarTo(other: ItemStack?, checkLore: Boolean = false): Boo
     if (FastMachines.useBukkitItemComparison()) return baseItem.isSimilar(other)
     if (baseItem.type != other.type || baseItem.type.isAir) return false
 
-    val original = baseItemMeta ?: return baseItem.isSimilar(other)
+    if (baseItem.isSimilar(other)) return true
+    val original = baseItemMeta ?: return false
     if (!other.hasItemMeta()) return false
     val candidate = other.itemMeta
     if (original.hasDisplayName() != candidate.hasDisplayName()) return false
@@ -34,8 +35,7 @@ fun ItemWrapper?.isSimilarTo(other: ItemStack?, checkLore: Boolean = false): Boo
         }
     }
 
-    return if (checkLore) baseItem.isSimilar(other)
-    else baseItem.matchesWithoutData(other, Presentation.lore, true)
+    return !checkLore && baseItem.matchesWithoutData(other, Presentation.lore, true)
 }
 
 /**

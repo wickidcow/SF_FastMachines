@@ -205,7 +205,18 @@ public final class BootstrapProbe extends JavaPlugin {
             meta.displayName(Component.text("Original"));
             meta.lore(java.util.List.of(Component.text("one")));
         });
-        var plain = wrap.invoke(companion, paper);
+        var source = paper.clone();
+        var plain = wrap.invoke(companion, source);
+        int before = plain.hashCode();
+        require((boolean) matches.invoke(null, plain, paper, true), "exact component match failed");
+        source.editMeta(meta -> meta.getPersistentDataContainer()
+                .set(new NamespacedKey("fixture", "stock"), PersistentDataType.LONG, 18L));
+        require(before == plain.hashCode() && plain.equals(wrap.invoke(companion, paper)),
+                "Source edit changed a wrapped ingredient");
+        var metaGetter = wrapper.getMethod("getBaseItemMeta");
+        var snapshot = (org.bukkit.inventory.meta.ItemMeta) metaGetter.invoke(plain);
+        require(snapshot != null && !snapshot.getPersistentDataContainer().has(new NamespacedKey("fixture", "stock"))
+                && snapshot == metaGetter.invoke(plain), "Ingredient metadata did not use its own cached snapshot");
         var changed = paper.clone();
         changed.editMeta(meta -> meta.lore(java.util.List.of(Component.text("two"))));
         require((boolean) matches.invoke(null, plain, changed, false), "optional lore rejected");

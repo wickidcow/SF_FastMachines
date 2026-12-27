@@ -1,8 +1,7 @@
 package net.guizhanss.fastmachines.core.items
 
+import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItem
 import io.github.thebusybiscuit.slimefun4.utils.itemstack.ItemStackWrapper
-import net.guizhanss.guizhanlib.kt.slimefun.extensions.getSlimefunItem
-import net.guizhanss.guizhanlib.kt.slimefun.extensions.isSlimefunItem
 import org.bukkit.Material
 import org.bukkit.inventory.ItemStack
 
@@ -33,16 +32,19 @@ data class ItemWrapper private constructor(
         fun of(material: Material) = ItemWrapper(ItemStack(material))
     }
 
-    val baseItemMeta = if (baseItem.hasItemMeta()) baseItem.itemMeta else null
+    // baseItem is an owned, amount-one snapshot. Registry sorting and exact
+    // component matches need no Bukkit ItemMeta for identified Slimefun items.
+    val baseItemMeta by lazy { if (baseItem.hasItemMeta()) baseItem.itemMeta else null }
     private val itemHash = baseItem.hashCode()
 
     override fun equals(other: Any?) = other is ItemWrapper && baseItem.isSimilar(other.baseItem)
 
     override fun hashCode() = itemHash
 
-    override fun toString() = if (baseItem.isSlimefunItem()) {
-        "ItemWrapper(slimefunId=${baseItem.getSlimefunItem().id})"
-    } else {
-        "ItemWrapper(type=${baseItem.type}${if (baseItemMeta != null) ", meta=$baseItemMeta" else ""})"
+    override fun toString(): String {
+        val sf = SlimefunItem.getByItem(baseItem)
+        if (sf != null) return "ItemWrapper(slimefunId=${sf.id})"
+        val meta = baseItemMeta
+        return "ItemWrapper(type=${baseItem.type}${if (meta != null) ", meta=$meta" else ""})"
     }
 }
