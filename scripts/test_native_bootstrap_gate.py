@@ -176,7 +176,7 @@ class NativeReceiptRejectionTest(unittest.TestCase):
             "schema": "1", "result": "PASS", "mode": "positive", "boot": "1", "token": self.token,
             "pid": "1234", "java_major": "21", "runtime": "1.21.11-132-main (MC: 1.21.11)",
             "core_sha256": self.core["sha256"], "addon_sha256": self.addon["sha256"],
-            "core_version": "4.1.83", "addon_version": "1.0.8", "addon_enabled": "true",
+            "core_version": "4.1.83", "addon_version": "1.0.9", "addon_enabled": "true",
             "plugins": ",".join(sorted(probe.POSITIVE_PLUGINS)), "registered_items": "21",
             "kotlin_version": "2.4.10", "reflect_version": "2.4.10-release-1",
             "reflection_factory": "kotlin.reflect.jvm.internal.ReflectionFactoryImpl",
@@ -198,7 +198,7 @@ class NativeReceiptRejectionTest(unittest.TestCase):
         value = self.receipt if receipt is None else receipt
         probe.validate_receipt(value, self.output(value) if output is None else output,
                                mode=mode, boot=1, token=self.token, server_root=self.root,
-                               core=self.core, addon=self.addon, core_version="4.1.83", addon_version="1.0.8")
+                               core=self.core, addon=self.addon, core_version="4.1.83", addon_version="1.0.9")
 
     def negative(self):
         value = {key: data for key, data in self.receipt.items()
@@ -305,19 +305,19 @@ class NativeInputProvenanceTest(unittest.TestCase):
             root = Path(directory)
             core, addon = root / "core.jar", root / "addon.jar"
             with zipfile.ZipFile(addon, "w") as z:
-                z.writestr("plugin.yml", "name: FastMachines\nversion: '1.0.8'\n")
+                z.writestr("plugin.yml", "name: FastMachines\nversion: '1.0.9'\n")
             def write_core(version="4.1.83", commit=source):
                 with zipfile.ZipFile(core, "w") as z:
                     z.writestr("git.properties", f"git.commit.id={commit}\ngit.source.commit={commit}\ngit.build.version={version}\n")
             write_core()
-            probe.verify_input_metadata(core, addon, source, "4.1.83", "1.0.8")
+            probe.verify_input_metadata(core, addon, source, "4.1.83", "1.0.9")
             for version, commit in (("ALBION-SNAPSHOT", source), ("4.1.83", "b" * 40)):
                 write_core(version, commit)
                 with self.subTest(version=version, commit=commit), self.assertRaises(RuntimeError):
-                    probe.verify_input_metadata(core, addon, source, "4.1.83", "1.0.8")
+                    probe.verify_input_metadata(core, addon, source, "4.1.83", "1.0.9")
             write_core()
             with self.assertRaises(RuntimeError):
-                probe.verify_input_metadata(core, addon, source, "4.1.83", "1.0.7")
+                probe.verify_input_metadata(core, addon, source, "4.1.83", "1.0.8")
 
 
 class NativeRuntimeDownloadTest(unittest.TestCase):

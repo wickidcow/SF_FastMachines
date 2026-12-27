@@ -2,10 +2,13 @@ package net.guizhanss.fastmachines.core.recipes.loaders
 
 import net.guizhanss.fastmachines.FastMachines
 import net.guizhanss.fastmachines.core.recipes.RandomRecipe
+import net.guizhanss.fastmachines.core.recipes.Recipe
 import net.guizhanss.fastmachines.core.recipes.StandardRecipe
+import net.guizhanss.fastmachines.core.recipes.choices.RecipeChoice
 import net.guizhanss.fastmachines.core.recipes.raw.RawRecipe
 import net.guizhanss.fastmachines.implementation.items.machines.base.BaseFastMachine
 import net.guizhanss.fastmachines.utils.items.isDisabled
+import org.bukkit.inventory.ItemStack
 import java.util.logging.Level
 
 /**
@@ -40,28 +43,19 @@ abstract class RecipeLoader(
     }
 
     private fun loadWithRandomRecipes() {
-        val groupedRecipes = sortRecipes().groupBy({ it.first }, { it.second })
-
-        groupedRecipes.forEach { (inputKey, recipes) ->
+        sortRecipes()
+        rawRecipes.groupRandomInputs().forEach { recipes ->
             try {
-                FastMachines.debug("===============")
-                FastMachines.debugLazy { "Processing recipes with input key: $inputKey" }
+                val inputs = recipes.first().inputs
+                require(inputs.isNotEmpty()) { "A random recipe needs at least one ingredient" }
+                val outputs = recipes.flatMap { it.output }.filter { !it.isDisabled() }
+                if (outputs.isEmpty()) return@forEach
 
-                val input = recipes.first().inputs.first()
-                val outputs = recipes.map { it.output }.flatten().filter { !it.isDisabled() }
-
-                // all disabled, no recipe
-                if (outputs.isEmpty()) {
-                    return@forEach
-                }
-
-                FastMachines.debugLazy { "  - Input: $input" }
-                FastMachines.debugLazy { "  - Outputs: $outputs" }
-
-                val recipe = if (outputs.size > 1) {
-                    RandomRecipe(input, outputs)
-                } else {
-                    StandardRecipe(listOf(input), outputs.first())
+                FastMachines.debugLazy { "Processing random recipe: $inputs -> $outputs" }
+                val recipe = when {
+                    outputs.size == 1 -> StandardRecipe(inputs, outputs.first())
+                    inputs.size == 1 -> RandomRecipe(inputs.first(), outputs)
+                    else -> MultiInputRandomRecipe(inputs, outputs)
                 }
                 FastMachines.debugLazy { "  - Created recipe: $recipe" }
                 machine.addRecipe(recipe)
@@ -118,26 +112,43 @@ abstract class RecipeLoader(
         }
     }
 
-    private fun sortRecipes(): List<Pair<String, RawRecipe>> {
-        val ordered = rawRecipes.sortByInputKey { it.inputKey() }
+    private fun sortRecipes() {
+        rawRecipes.sortByInputKey { it.inputKey() }
         if (FastMachines.debugEnabled()) {
             FastMachines.debug("Sorted raw recipes:")
             rawRecipes.forEachIndexed { index, rawRecipe ->
                 FastMachines.debugLazy { "  (${index + 1}/${rawRecipes.size}): $rawRecipe" }
             }
         }
-        return ordered
     }
 
     private fun RawRecipe.inputKey(): String {
+        // Keep the established display order, but render each alternative just once.
         val sortedInputChoices = inputs.map { choice ->
-            choice.choices.entries
-                .sortedWith(compareBy({ it.key.toString() }, { it.value }))
-                .joinToString(",") { "${it.key}x${it.value}" }
+            choice.choices.entries.displayKey()
         }.sorted()
         return sortedInputChoices.joinToString("||")
     }
 }
+
+internal fun <T> Collection<Map.Entry<T, Int>>.displayKey(): String {
+    if (size == 1) return first().let { "${it.key}x${it.value}" }
+    return map { it.key.toString() to it.value }
+        .sortedWith(compareBy({ it.first }, { it.second }))
+        .joinToString(",") { "${it.first}x${it.second}" }
+}
+
+// A display key can omit stock, nested contents or typed metadata. Group by actual
+// choices and their multiplicities. Shapeless inputs can occur in any slot order.
+internal fun List<RawRecipe>.groupRandomInputs(): Collection<List<RawRecipe>> =
+    groupBy { recipe -> recipe.inputs.groupingBy { it }.eachCount() }.values
+
+// Reuse single-input random selection and world checks. Consumption plans must
+// see every ingredient, including repeated or overlapping choices.
+private class MultiInputRandomRecipe(
+    override val inputs: List<RecipeChoice>,
+    outputs: List<ItemStack>,
+) : Recipe by RandomRecipe(inputs.first(), outputs)
 
 // Keys only live for this load. Equal inputs keep their registration order and duplicate outputs.
 internal inline fun <T> MutableList<T>.sortByInputKey(key: (T) -> String): List<Pair<String, T>> {

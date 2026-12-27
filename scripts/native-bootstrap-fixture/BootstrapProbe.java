@@ -1,5 +1,8 @@
 package net.guizhanss.fastmachines.validation;
 
+import io.github.thebusybiscuit.slimefun4.api.items.ItemGroup;
+import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItemStack;
+import io.github.thebusybiscuit.slimefun4.api.recipes.RecipeType;
 import io.github.thebusybiscuit.slimefun4.implementation.Slimefun;
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -9,6 +12,7 @@ import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -121,8 +125,76 @@ public final class BootstrapProbe extends JavaPlugin {
                 + " pid=" + receipt.get("pid"));
     }
 
+    // Unregistered machine on a disposable server. Use the installed addon's class loader so
+    // the missing-Kotlin negative control still has no runtime provider in this probe.
+    @SuppressWarnings("unchecked")
+    private static void verifyRandomRecipes(ClassLoader loader) throws Exception {
+        String pkg = "net.guizhanss.fastmachines.";
+        var wrapper = Class.forName(pkg + "core.items.ItemWrapper", true, loader);
+        var companion = wrapper.getField("Companion").get(null);
+        var wrap = companion.getClass().getMethod("of", ItemStack.class);
+        var exact = Class.forName(pkg + "core.recipes.choices.ExactChoice", true, loader)
+                .getConstructor(wrapper, int.class);
+        var raw = Class.forName(pkg + "core.recipes.raw.RawRecipe", true, loader)
+                .getConstructor(List.class, List.class);
+        var type = Class.forName(pkg + "implementation.items.machines.slimefun.FastOreCrusher", true, loader);
+        var machine = type.getConstructor(ItemGroup.class, SlimefunItemStack.class, RecipeType.class, ItemStack[].class)
+                .newInstance(new ItemGroup(new NamespacedKey("fixture", "group"), new ItemStack(Material.BOOK)),
+                        new SlimefunItemStack("FM_TEST_CRUSHER", Material.DISPENSER, "Probe"),
+                        RecipeType.ENHANCED_CRAFTING_TABLE, new ItemStack[9]);
+        var recipeLoader = type.getMethod("getRecipeLoader").invoke(machine);
+        var base = Class.forName(pkg + "core.recipes.loaders.RecipeLoader", true, loader);
+        var getRaw = base.getDeclaredMethod("getRawRecipes");
+        getRaw.setAccessible(true);
+        var entries = (List<Object>) getRaw.invoke(recipeLoader);
+        var first = new ItemStack(Material.IRON_INGOT, 6);
+        Slimefun.getItemDataService().setItemData(first, "STEEL_INGOT");
+        var other = first.clone();
+        other.editMeta(meta -> meta.getPersistentDataContainer()
+                .set(new NamespacedKey("fixture", "stock"), PersistentDataType.LONG, 91L));
+        var keyA = wrap.invoke(companion, first);
+        var keyB = wrap.invoke(companion, other);
+        var keyC = wrap.invoke(companion, new ItemStack(Material.STICK));
+        Object a = exact.newInstance(keyA, 2);
+        Object b = exact.newInstance(keyB, 2);
+        Object c = exact.newInstance(keyC, 1);
+        var sand = new ItemStack(Material.SAND);
+        var stone = new ItemStack(Material.STONE);
+        entries.add(raw.newInstance(List.of(a), List.of(sand)));
+        entries.add(raw.newInstance(List.of(b), List.of(stone)));
+        entries.add(raw.newInstance(List.of(a), List.of(sand)));
+        entries.add(raw.newInstance(List.of(c, a), List.of(stone)));
+        entries.add(raw.newInstance(List.of(a, c), List.of(sand)));
+        var load = base.getDeclaredMethod("loadWithRandomRecipes");
+        load.setAccessible(true);
+        load.invoke(recipeLoader);
+        var recipes = (List<?>) type.getMethod("getRecipes").invoke(machine);
+        var recipe = Class.forName(pkg + "core.recipes.Recipe", true, loader);
+        var plan = Class.forName(pkg + "core.recipes.RecipeCraftingKt", true, loader)
+                .getMethod("createConsumptionPlan", recipe, Map.class, int.class);
+        Map<List<?>, List<?>> results = new LinkedHashMap<>();
+        for (Object entry : recipes) {
+            var inputs = (List<?>) recipe.getMethod("getInputs").invoke(entry);
+            var outputs = (List<?>) recipe.getMethod("getOutputs").invoke(entry);
+            if (inputs.equals(List.of(c, a))) {
+                require(plan.invoke(null, entry, Map.of(keyA, 2), 1) == null, "Missing second ingredient accepted");
+                require(plan.invoke(null, entry, Map.of(keyC, 1, keyB, 2), 1) == null,
+                        "Stock variant satisfied a different recipe");
+                require(Map.of(keyA, 2, keyC, 1).equals(plan.invoke(null, entry, Map.of(keyC, 1, keyA, 6), 1)),
+                        "Consumption plan did not reserve exact quantities");
+            }
+            require(results.put(inputs, outputs) == null, "Multiple groups reused the same input");
+        }
+        require(recipes.size() == 3 && List.of(sand, sand).equals(results.get(List.of(a)))
+                && List.of(stone).equals(results.get(List.of(b))), "Random outputs crossed stock identities");
+        require(List.of(stone, sand).equals(results.get(List.of(c, a))),
+                "Second input, weight or registration order lost");
+        require(first.getAmount() == 6 && other.getAmount() == 6, "Source quantity changed");
+    }
+
     // The probe compiles without FastMachines or Kotlin so the missing-runtime control stays isolated.
     private static void verifyIngredientIdentity(ClassLoader loader) throws Exception {
+        verifyRandomRecipes(loader);
         var wrapper = Class.forName("net.guizhanss.fastmachines.core.items.ItemWrapper", true, loader);
         var companion = wrapper.getField("Companion").get(null);
         var wrap = companion.getClass().getMethod("of", ItemStack.class);
