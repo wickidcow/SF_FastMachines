@@ -1,6 +1,7 @@
 package net.guizhanss.fastmachines.utils.items
 
 import io.github.thebusybiscuit.slimefun4.implementation.Slimefun
+import io.github.thebusybiscuit.slimefun4.utils.itemstack.ItemStackWrapper
 import io.papermc.paper.datacomponent.DataComponentType
 import io.papermc.paper.datacomponent.DataComponentTypes
 import net.guizhanss.fastmachines.FastMachines
@@ -15,12 +16,16 @@ private object Presentation {
 /** Compare recipe ingredients without conflating presentation with saved storage or container state. */
 fun ItemWrapper?.isSimilarTo(other: ItemStack?, checkLore: Boolean = false): Boolean {
     if (this == null || other == null) return false
-    if (FastMachines.useBukkitItemComparison()) return baseItem.isSimilar(other)
-    if (baseItem.type != other.type || baseItem.type.isAir) return false
+    // Read-only views hold metadata outside their native delegate. Paper unwraps
+    // the comparison argument once, so pass the detached recipe as that argument.
+    val input = if (other is ItemStackWrapper) ItemWrapper.of(other).baseItem else other
+    if (FastMachines.useBukkitItemComparison()) return input.isSimilar(baseItem)
+    if (baseItem.type != input.type || baseItem.type.isAir) return false
 
-    val original = baseItemMeta ?: return baseItem.isSimilar(other)
-    if (!other.hasItemMeta()) return false
-    val candidate = other.itemMeta
+    if (input.isSimilar(baseItem)) return true
+    val original = baseItemMeta ?: return false
+    if (!input.hasItemMeta()) return false
+    val candidate = input.itemMeta
     if (original.hasDisplayName() != candidate.hasDisplayName()) return false
 
     // A same-ID item can have a localized name or a machine-generated count in lore. Everything
@@ -30,12 +35,11 @@ fun ItemWrapper?.isSimilarTo(other: ItemStack?, checkLore: Boolean = false): Boo
         val id = service.getItemData(original)
         if (id.isPresent) {
             return id == service.getItemData(candidate) &&
-                baseItem.matchesWithoutData(other, Presentation.slimefun, true)
+                input.matchesWithoutData(baseItem, Presentation.slimefun, true)
         }
     }
 
-    return if (checkLore) baseItem.isSimilar(other)
-    else baseItem.matchesWithoutData(other, Presentation.lore, true)
+    return !checkLore && input.matchesWithoutData(baseItem, Presentation.lore, true)
 }
 
 /**
