@@ -45,7 +45,7 @@ dependencies {
 }
 
 group = "net.guizhanss"
-version = providers.gradleProperty("projectVersion").orElse("1.0.10").get()
+version = providers.gradleProperty("projectVersion").orElse("1.0.11").get()
 description = "FastMachines maintained for Slimefun Legacy on Minecraft 1.21.11 through 26.3"
 
 val mainPackage = "net.guizhanss.fastmachines"
