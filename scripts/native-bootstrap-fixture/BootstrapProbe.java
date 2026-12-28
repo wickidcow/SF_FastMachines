@@ -156,6 +156,28 @@ public final class BootstrapProbe extends JavaPlugin {
         var keyA = wrap.invoke(companion, first);
         var keyB = wrap.invoke(companion, other);
         var keyC = wrap.invoke(companion, new ItemStack(Material.STICK));
+        var gridCounter = Class.forName(pkg + "core.recipes.loaders.SlimefunMultiblockRecipeLoaderKt", true, loader)
+                .getMethod("countRecipeInputs", ItemStack[].class);
+        var copy = first.clone();
+        copy.setAmount(2);
+        var typed = first.clone();
+        typed.editMeta(meta -> meta.getPersistentDataContainer()
+                .set(new NamespacedKey("fixture", "stock"), PersistentDataType.INTEGER, 91));
+        var typedKey = wrap.invoke(companion, typed);
+        ItemStack[] grid = {first, null, other, first, new ItemStack(Material.AIR), copy, typed, first, other};
+        var counts = (Map<?, ?>) gridCounter.invoke(null, (Object) grid);
+        require(List.copyOf(counts.keySet()).equals(List.of(keyA, keyB, typedKey))
+                && List.copyOf(counts.values()).equals(List.of(20, 12, 6)),
+                "Repeated reference, cloned input, typed metadata or registration order lost");
+        require(first.getAmount() == 6 && copy.getAmount() == 2 && other.getAmount() == 6,
+                "Counting mutated a source ingredient");
+        copy.setItemMeta(null);
+        var next = (Map<?, ?>) gridCounter.invoke(null, (Object) new ItemStack[] {copy, copy});
+        require(next.equals(Map.of(wrap.invoke(companion, copy), 4)) && counts.get(keyA).equals(20),
+                "Recipe snapshot escaped the original grid");
+        require(gridCounter.invoke(null, (Object) new ItemStack[] {first}).equals(Map.of(keyA, 6)),
+                "Single ingredient path changed");
+
         Object a = exact.newInstance(keyA, 2);
         Object b = exact.newInstance(keyB, 2);
         Object c = exact.newInstance(keyC, 1);
