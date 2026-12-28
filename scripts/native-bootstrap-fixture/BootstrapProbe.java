@@ -174,7 +174,19 @@ public final class BootstrapProbe extends JavaPlugin {
                 "Repeated reference, cloned input, typed metadata or registration order lost");
         require(first.getAmount() == 6 && copy.getAmount() == 2 && other.getAmount() == 6,
                 "Counting mutated a source ingredient");
+        var direct = gridCounter.getDeclaringClass().getMethod("exactRecipeInputs", ItemStack[].class);
+        var expected = List.of(exact.newInstance(keyA, 20), exact.newInstance(keyB, 12), exact.newInstance(typedKey, 6));
+        var detached = (List<?>) direct.invoke(null, (Object) grid);
+        require(detached.equals(expected), "Direct grid changed amounts, typed identity or first-seen order");
+        require(direct.invoke(null, (Object) Arrays.copyOf(grid, 10)).equals(expected),
+                "Indexed addon grid diverged at the size boundary");
+        require(direct.invoke(null, (Object) new ItemStack[] {null, new ItemStack(Material.AIR)}).equals(List.of()),
+                "Empty recipe grid gained an input");
+        require(direct.invoke(null, (Object) new ItemStack[] {copy}).equals(List.of(exact.newInstance(keyA, 2))),
+                "An independent input inherited another grid's amount");
         copy.setItemMeta(null);
+        require(detached.equals(expected) && detached.hashCode() == expected.hashCode(),
+                "Deferred component hash saw a mutation to an input stack");
         var next = (Map<?, ?>) gridCounter.invoke(null, (Object) new ItemStack[] {copy, copy});
         require(next.equals(Map.of(wrap.invoke(companion, copy), 4)) && counts.get(keyA).equals(20),
                 "Recipe snapshot escaped the original grid");

@@ -17,7 +17,11 @@ data class ItemWrapper private constructor(
 ) {
 
     companion object {
-        fun of(item: ItemStack): ItemWrapper {
+        // Preserve eager key snapshots for stock maps. Only a bounded registration
+        // grid can defer hashing while it compares independent ingredient copies.
+        fun of(item: ItemStack): ItemWrapper = ingredient(item).also { it.hashCode() }
+
+        internal fun ingredient(item: ItemStack): ItemWrapper {
             val baseItem = if (item is ItemStackWrapper) {
                 ItemStack(item.type).apply {
                     if (item.hasItemMeta()) itemMeta = item.itemMeta
@@ -29,17 +33,24 @@ data class ItemWrapper private constructor(
             return ItemWrapper(baseItem)
         }
 
-        fun of(material: Material) = ItemWrapper(ItemStack(material))
+        fun of(material: Material) = ItemWrapper(ItemStack(material)).also { it.hashCode() }
     }
 
     // baseItem is an owned, amount-one snapshot. Registry sorting and exact
     // component matches need no Bukkit ItemMeta for identified Slimefun items.
     val baseItemMeta by lazy { if (baseItem.hasItemMeta()) baseItem.itemMeta else null }
-    private val itemHash = baseItem.hashCode()
+    // Small recipe grids compare detached snapshots directly. Avoid hashing every
+    // component until the wrapper is actually used as a key, without allocating a
+    // lazy delegate on the live inventory path. Zero is a valid (uncached) hash.
+    @Volatile private var itemHash = 0
 
     override fun equals(other: Any?) = other is ItemWrapper && baseItem.isSimilar(other.baseItem)
 
-    override fun hashCode() = itemHash
+    override fun hashCode(): Int {
+        val cached = itemHash
+        if (cached != 0) return cached
+        return baseItem.hashCode().also { itemHash = it }
+    }
 
     override fun toString(): String {
         val sf = SlimefunItem.getByItem(baseItem)
