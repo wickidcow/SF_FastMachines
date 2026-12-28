@@ -6,7 +6,6 @@ import net.guizhanss.fastmachines.core.recipes.choices.CraftingChoice
 import net.guizhanss.fastmachines.core.recipes.choices.ExactChoice
 import net.guizhanss.fastmachines.core.recipes.raw.RawRecipe
 import net.guizhanss.fastmachines.implementation.items.machines.base.BaseFastMachine
-import net.guizhanss.fastmachines.utils.items.countItems
 import net.guizhanss.infinityexpansion2.implementation.items.machines.abstracts.AbstractEnergyCraftingMachine
 
 /**
@@ -28,7 +27,7 @@ class InfinityExpansion2EnergyCrafterRecipeLoader(
         for (recipe in sfItem.recipes) {
             rawRecipes.add(
                 RawRecipe(
-                    recipe.recipe.toList().countItems().map { (item, amount) -> CraftingChoice(ExactChoice(item, amount)) },
+                    recipe.recipe.countRecipeInputs().map { (item, amount) -> CraftingChoice(ExactChoice(item, amount)) },
                     listOf(recipe.output)
                 )
             )

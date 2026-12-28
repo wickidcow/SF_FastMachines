@@ -278,6 +278,40 @@ public final class BootstrapProbe extends JavaPlugin {
         batch.getClass().getMethod("load").invoke(batch);
         require(list.invoke(reference).equals(list.invoke(combined)),
                 "Combined pass changed ingredients, quantities, outputs or recipe order");
+
+        var furnace = Class.forName(pkg + "implementation.items.machines.vanilla.FastFurnace", true, loader);
+        var makeFurnace = furnace.getConstructor(ItemGroup.class, SlimefunItemStack.class, RecipeType.class, ItemStack[].class);
+        var separateFurnace = makeFurnace.newInstance(group,
+                new SlimefunItemStack("FM_SEPARATE_OVEN", Material.FURNACE, "Separate oven"),
+                RecipeType.ENHANCED_CRAFTING_TABLE, new ItemStack[9]);
+        var sharedFurnace = makeFurnace.newInstance(group,
+                new SlimefunItemStack("FM_SHARED_OVEN", Material.FURNACE, "Shared oven"),
+                RecipeType.ENHANCED_CRAFTING_TABLE, new ItemStack[9]);
+        var sharedTable = constructor.newInstance(group,
+                new SlimefunItemStack("FM_SHARED_TABLE", Material.CRAFTING_TABLE, "Shared table"),
+                RecipeType.ENHANCED_CRAFTING_TABLE, new ItemStack[9]);
+        vanilla.getMethod("load").invoke(furnace.getMethod("getRecipeLoader").invoke(separateFurnace));
+        require(!((List<?>) list.invoke(separateFurnace)).isEmpty(), "Missing cooking recipes");
+        var reads = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.function.Supplier<java.util.Iterator<org.bukkit.inventory.Recipe>> source = () -> {
+            reads.incrementAndGet();
+            return Bukkit.getServer().recipeIterator();
+        };
+        var pass = Class.forName(pkg + "core.recipes.loaders.VanillaRecipeBatch", true, loader);
+        var makeBatch = pass.getConstructor(java.util.function.Supplier.class);
+        var shared = makeBatch.newInstance(source);
+        var load = pass.getMethod("load", machine);
+        load.invoke(shared, sharedTable);
+        load.invoke(shared, sharedFurnace);
+        require(reads.get() == 1, "Second vanilla machine re-read the registry");
+        require(list.invoke(sharedTable).equals(list.invoke(reference)), "Shared crafting recipes changed");
+        require(list.invoke(sharedFurnace).equals(list.invoke(separateFurnace)), "Shared furnace recipes changed");
+        var nextFurnace = makeFurnace.newInstance(group,
+                new SlimefunItemStack("FM_NEXT_OVEN", Material.FURNACE, "Next oven"),
+                RecipeType.ENHANCED_CRAFTING_TABLE, new ItemStack[9]);
+        load.invoke(makeBatch.newInstance(source), nextFurnace);
+        require(reads.get() == 2 && list.invoke(nextFurnace).equals(list.invoke(separateFurnace)),
+                "Furnace-only registration retained a previous event");
     }
 
     // The probe compiles without FastMachines or Kotlin so the missing-runtime control stays isolated.
