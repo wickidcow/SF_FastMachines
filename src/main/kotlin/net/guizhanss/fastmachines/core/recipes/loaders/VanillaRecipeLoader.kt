@@ -25,11 +25,15 @@ class VanillaRecipeLoader<T : Recipe>(
     enableRandomRecipes: Boolean = false,
 ) : RecipeLoader(machine, enableRandomRecipes) {
 
-    override fun beforeLoad() {
-        val iterator = Bukkit.getServer().recipeIterator()
-        while (iterator.hasNext()) {
-            val recipe = iterator.next()
-            if (recipeClass.isInstance(recipe)) {
+    override fun beforeLoad() = collect(Bukkit.getServer().recipeIterator())
+
+    internal fun loadFrom(recipes: List<Recipe>) = loadWith { collect(recipes.iterator()) }
+
+    internal fun accepts(recipe: Recipe) = recipeClass.isInstance(recipe)
+
+    private fun collect(iterator: Iterator<Recipe>) {
+        for (recipe in iterator) {
+            if (accepts(recipe)) {
                 try {
                     registerRecipe(recipe as T)
                 } catch (e: Exception) {
@@ -49,19 +53,9 @@ class VanillaRecipeLoader<T : Recipe>(
     private fun registerRecipe(recipe: T) {
         when (recipe) {
             is ShapedRecipe -> {
-                // each character is the shape is somehow different,
-                // so we need to count the amount of each bukkit recipe choice
-                val ingredientMap = mutableMapOf<BukkitRecipeChoice, Int>()
-                val shape = recipe.shape.joinToString("").filter { !it.isWhitespace() }.toCharArray()
-
-                shape.forEach { ingredientChar ->
-                    val choice = recipe.choiceMap[ingredientChar] ?: return@forEach
-                    ingredientMap[choice] = ingredientMap.getOrDefault(choice, 0) + 1
+                val ingredients = countShapedInputs(recipe).map { (choice, amount) ->
+                    choice.asFMRecipeChoice(amount)
                 }
-
-                // now transform bukkit recipe choices to our recipe choices
-                val ingredients = ingredientMap.map { (choice, amount) -> choice.asFMRecipeChoice(amount) }
-
                 rawRecipes.add(RawRecipe(ingredients, listOf(recipe.result.clone())))
             }
 
@@ -75,4 +69,23 @@ class VanillaRecipeLoader<T : Recipe>(
             }
         }
     }
+}
+
+// Paper clones the entire map on every read. Share one defensive copy for the grid.
+// Keep a separate instance per slot for addon predicates that compare by identity.
+internal fun countShapedInputs(recipe: ShapedRecipe): Map<BukkitRecipeChoice, Int> {
+    val choices = recipe.choiceMap
+    val counts = linkedMapOf<BukkitRecipeChoice, Int>()
+    for (row in recipe.shape) {
+        for (symbol in row) {
+            if (symbol.isWhitespace()) continue
+            val choice = choices[symbol] ?: continue
+            val key = when (choice) {
+                is BukkitRecipeChoice.MaterialChoice, is BukkitRecipeChoice.ExactChoice -> choice
+                else -> choice.clone()
+            }
+            counts[key] = counts.getOrDefault(key, 0) + 1
+        }
+    }
+    return counts
 }

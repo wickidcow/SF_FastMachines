@@ -30,10 +30,12 @@ abstract class RecipeLoader(
         // there is nothing here in default loader
     }
 
-    open fun load() {
+    open fun load() = loadWith { beforeLoad() }
+
+    protected fun loadWith(prepare: () -> Unit) {
         rawRecipes.clear()
         FastMachines.debugLazy { "Pre-processing recipes for ${machine.id}..." }
-        beforeLoad()
+        prepare()
         FastMachines.debugLazy { "Loading recipes for ${machine.id}..." }
         if (enableRandomRecipes) {
             loadWithRandomRecipes()

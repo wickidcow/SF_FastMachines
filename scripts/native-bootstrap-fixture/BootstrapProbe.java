@@ -24,6 +24,9 @@ import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.RecipeChoice;
+import org.bukkit.inventory.ShapedRecipe;
+import org.bukkit.inventory.ShapelessRecipe;
 import org.bukkit.inventory.meta.BundleMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.command.Command;
@@ -215,9 +218,73 @@ public final class BootstrapProbe extends JavaPlugin {
         require(first.getAmount() == 6 && other.getAmount() == 6, "Source quantity changed");
     }
 
+    private static void verifyShapedInputs(ClassLoader loader) throws Exception {
+        class CountingRecipe extends ShapedRecipe {
+            int reads;
+
+            CountingRecipe() {
+                super(new NamespacedKey("fixture", "stock_choice"), new ItemStack(Material.BOOK));
+            }
+
+            @Override
+            public Map<Character, RecipeChoice> getChoiceMap() {
+                reads++;
+                return super.getChoiceMap();
+            }
+        }
+        var grid = new CountingRecipe();
+        var item = new ItemStack(Material.PAPER);
+        var other = item.clone();
+        other.editMeta(meta -> meta.getPersistentDataContainer()
+                .set(new NamespacedKey("fixture", "stock"), PersistentDataType.LONG, 83L));
+        grid.shape("ABA", " C ", "A B");
+        grid.setIngredient('A', item);
+        grid.setIngredient('B', other);
+        grid.setIngredient('C', item.clone());
+        var before = grid.getChoiceMap();
+        grid.reads = 0;
+        var counter = Class.forName("net.guizhanss.fastmachines.core.recipes.loaders.VanillaRecipeLoaderKt", true, loader)
+                .getMethod("countShapedInputs", ShapedRecipe.class);
+        var counts = (Map<?, ?>) counter.invoke(null, grid);
+        require(grid.reads == 1, "Repeatedly cloned the shaped choice map");
+        require(List.copyOf(counts.keySet()).equals(List.of(before.get('A'), before.get('B')))
+                && List.copyOf(counts.values()).equals(List.of(4, 2)), "Shaped inputs lost order, metadata or amounts");
+        require(before.equals(grid.getChoiceMap()), "Shaped recipe changed during registration");
+    }
+
+    private static void verifyVanillaBatch(ClassLoader loader) throws Exception {
+        String pkg = "net.guizhanss.fastmachines.";
+        var machine = Class.forName(pkg + "implementation.items.machines.base.BaseFastMachine", true, loader);
+        var table = Class.forName(pkg + "implementation.items.machines.vanilla.FastCraftingTable", true, loader);
+        var constructor = table.getConstructor(ItemGroup.class, SlimefunItemStack.class, RecipeType.class, ItemStack[].class);
+        var group = new ItemGroup(new NamespacedKey("fixture", "grid"), new ItemStack(Material.BOOK));
+        var reference = constructor.newInstance(group,
+                new SlimefunItemStack("FM_SEPARATE", Material.CRAFTING_TABLE, "Separate"),
+                RecipeType.ENHANCED_CRAFTING_TABLE, new ItemStack[9]);
+        var combined = constructor.newInstance(group,
+                new SlimefunItemStack("FM_COMBINED", Material.CRAFTING_TABLE, "Combined"),
+                RecipeType.ENHANCED_CRAFTING_TABLE, new ItemStack[9]);
+        var vanilla = Class.forName(pkg + "core.recipes.loaders.VanillaRecipeLoader", true, loader);
+        var single = vanilla.getConstructor(machine, Class.class, boolean.class);
+        var list = machine.getMethod("getRecipes");
+        int previous = 0;
+        for (var kind : List.of(ShapedRecipe.class, ShapelessRecipe.class)) {
+            vanilla.getMethod("load").invoke(single.newInstance(reference, kind, false));
+            int current = ((List<?>) list.invoke(reference)).size();
+            require(current > previous, "Missing crafting recipes for " + kind);
+            previous = current;
+        }
+        var batch = table.getMethod("getRecipeLoader").invoke(combined);
+        batch.getClass().getMethod("load").invoke(batch);
+        require(list.invoke(reference).equals(list.invoke(combined)),
+                "Combined pass changed ingredients, quantities, outputs or recipe order");
+    }
+
     // The probe compiles without FastMachines or Kotlin so the missing-runtime control stays isolated.
     private static void verifyIngredientIdentity(ClassLoader loader) throws Exception {
         verifyRandomRecipes(loader);
+        verifyShapedInputs(loader);
+        verifyVanillaBatch(loader);
         var wrapper = Class.forName("net.guizhanss.fastmachines.core.items.ItemWrapper", true, loader);
         var companion = wrapper.getField("Companion").get(null);
         var wrap = companion.getClass().getMethod("of", ItemStack.class);
