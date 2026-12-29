@@ -124,13 +124,25 @@ abstract class RecipeLoader(
         }
     }
 
-    private fun RawRecipe.inputKey(): String {
-        // Keep the established display order, but render each alternative just once.
-        val sortedInputChoices = inputs.map { choice ->
-            choice.choices.entries.displayKey()
-        }.sorted()
-        return sortedInputChoices.joinToString("||")
+    private fun RawRecipe.inputKey() = inputs.sortedInputKey { it.choices.entries.displayKey() }
+}
+
+// Cooking and single-ingredient recipes already have their final key. For larger grids,
+// sort only the rendered values. The original slot order is needed by the consumption plan.
+internal inline fun <T> List<T>.sortedInputKey(render: (T) -> String): String {
+    when (size) {
+        0 -> return ""
+        1 -> return render(first())
+        2 -> {
+            val left = render(this[0])
+            val right = render(this[1])
+            return if (left <= right) "$left||$right" else "$right||$left"
+        }
     }
+    val entries = iterator()
+    val keys = Array(size) { render(entries.next()) }
+    keys.sort()
+    return keys.joinToString("||")
 }
 
 internal fun <T> Collection<Map.Entry<T, Int>>.displayKey(): String {
@@ -154,7 +166,8 @@ private class MultiInputRandomRecipe(
 
 // Keys only live for this load. Equal inputs keep their registration order and duplicate outputs.
 internal inline fun <T> MutableList<T>.sortByInputKey(key: (T) -> String): List<Pair<String, T>> {
-    val ordered = map { key(it) to it }.sortedBy { it.first }
+    val ordered = mapTo(ArrayList(size)) { key(it) to it }
+    ordered.sortBy { it.first }
     ordered.forEachIndexed { index, entry -> this[index] = entry.second }
     return ordered
 }
