@@ -22,7 +22,7 @@ data class PredicateChoice(
 
     // RecipeCrafting uses choices.values to read the required amount, but uses isValidItem
     // for actual inventory allocation. Do not use this representative item for matching.
-    override val choices = mapOf(ItemWrapper.of(predicate.itemStack) to amount)
+    override val choices = mapOf(ItemWrapper.ingredient(predicate.itemStack) to amount)
 
     override fun isValidItem(item: ItemStack) = !item.type.isAir && predicate.test(item)
 

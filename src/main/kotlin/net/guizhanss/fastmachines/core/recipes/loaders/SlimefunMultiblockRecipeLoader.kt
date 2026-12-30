@@ -27,25 +27,30 @@ internal fun Array<out ItemStack?>.countRecipeInputs(): Map<ItemWrapper, Int> {
     return counts
 }
 
-// The ordinary 3x3 grid is bounded. For larger addon recipes retain the
-// indexed counter, avoiding a quadratic scan over arbitrary input sizes.
-internal fun Array<out ItemStack?>.exactRecipeInputs(): List<ExactChoice> {
-    if (size > 9) return countRecipeInputs().map { (item, amount) -> ExactChoice(item, amount) }
-    if (isEmpty()) return emptyList()
+internal fun Array<out ItemStack?>.exactRecipeInputs(): List<ExactChoice> = GridInputs().count(this)
 
-    val snapshots = IdentityHashMap<ItemStack, GridIngredient>(size)
-    val groups = ArrayList<GridIngredient>(size)
-    for (source in this) {
-        if (source == null || source.type.isAir) continue
-        val group = snapshots.getOrPut(source) {
-            val key = ItemWrapper.ingredient(source)
-            // Use the same strict comparison and lookup direction as the linked map.
-            // Recipe matching rules, display text and IDs do not imply equality.
-            groups.firstOrNull { key == it.key } ?: GridIngredient(key).also { groups.add(it) }
+// One counter per multiblock load. Reuse the small lookup tables, never the ingredients.
+internal class GridInputs {
+    private val snapshots = IdentityHashMap<ItemStack, GridIngredient>(9)
+    private val groups = ArrayList<GridIngredient>(9)
+
+    fun count(grid: Array<out ItemStack?>): List<ExactChoice> {
+        snapshots.clear()
+        groups.clear()
+        // Keep the indexed counter for unbounded addon grids.
+        if (grid.size > 9) return grid.countRecipeInputs().map { (item, amount) -> ExactChoice(item, amount) }
+
+        for (source in grid) {
+            if (source == null || source.type.isAir) continue
+            val group = snapshots.getOrPut(source) {
+                val key = ItemWrapper.ingredient(source)
+                // A shared ID or label is insufficient. Preserve strict equality and first-seen order.
+                groups.firstOrNull { key == it.key } ?: GridIngredient(key).also { groups.add(it) }
+            }
+            group.amount += source.amount
         }
-        group.amount += source.amount
+        return groups.map { ExactChoice(it.key, it.amount) }
     }
-    return groups.map { ExactChoice(it.key, it.amount) }
 }
 
 private class GridIngredient(val key: ItemWrapper, var amount: Int = 0)
@@ -67,8 +72,9 @@ class SlimefunMultiblockRecipeLoader(
         require(recipes.size % 2 == 0) { "The multiblock machine $id has invalid recipe list." }
 
         val workbench = id == "ENHANCED_CRAFTING_TABLE" || id == "MAGIC_WORKBENCH" || id == "ARMOR_FORGE"
+        val counter = GridInputs()
         for (i in recipes.indices step 2) {
-            val ingredients = recipes[i].exactRecipeInputs()
+            val ingredients = counter.count(recipes[i])
             val input = if (workbench) ingredients.map(::CraftingChoice) else ingredients
             val output = recipes[i + 1].toList()
 

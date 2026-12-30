@@ -45,4 +45,26 @@ class RandomInputTest {
         assertEquals("cx4", mapOf(Key("c") to 4).entries.displayKey())
         assertEquals(4, calls)
     }
+
+    @Test
+    fun `uniform alternatives preserve prefix order ties delimiters and numeric amounts`() {
+        class Key(private val label: String) {
+            var renders = 0
+            override fun toString() = label.also { renders++ }
+        }
+
+        val names = listOf("a", "a1", "a", "ax1,b", "a||c", "", "b")
+        for (n in 1..names.size) for (amount in listOf(1, 10, Int.MAX_VALUE)) {
+            val choices = names.take(n).map(::Key).associateWith { amount }
+            val previous = choices.entries.displayKey()
+            assertEquals(previous, choices.keys.uniformDisplayKey(amount))
+            assertEquals(List(n) { 2 }, choices.keys.map { it.renders })
+        }
+    }
+
+    @Test
+    fun `custom choices retain the existing display fallback without testing ingredients`() {
+        val choice = Ingredient(581)
+        assertEquals(choice.choices.entries.displayKey(), choice.registrationKey())
+    }
 }
