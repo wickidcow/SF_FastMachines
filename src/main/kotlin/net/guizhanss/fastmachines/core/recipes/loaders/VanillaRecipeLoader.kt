@@ -77,13 +77,10 @@ class VanillaRecipeLoader<T : Recipe>(
 // Keep a separate instance per slot for addon predicates that compare by identity.
 internal fun countShapedInputs(recipe: ShapedRecipe): Map<BukkitRecipeChoice, Int> {
     val choices = recipe.choiceMap
-    val shape = recipe.shape
-    val custom = choices.values.any { choice ->
-        choice != null && choice !is BukkitRecipeChoice.MaterialChoice && choice !is BukkitRecipeChoice.ExactChoice
-    }
-    if (custom) {
-        val counts = linkedMapOf<BukkitRecipeChoice, Int>()
-        for (row in shape) for (symbol in row) {
+    // Most grids use few distinct ingredients. Merge with a single choice hash per slot.
+    val counts = LinkedHashMap<BukkitRecipeChoice, Int>(4)
+    for (row in recipe.shape) {
+        for (symbol in row) {
             if (symbol.isWhitespace()) continue
             val choice = choices[symbol] ?: continue
             val key = when (choice) {
@@ -92,24 +89,6 @@ internal fun countShapedInputs(recipe: ShapedRecipe): Map<BukkitRecipeChoice, In
             }
             counts.merge(key, 1, Int::plus)
         }
-        return counts
-    }
-
-    // Count repeated symbols before touching potentially large component hashes.
-    // Distinct symbols may still describe equal choices. Merge those in first-seen order.
-    val symbols = linkedMapOf<Char, Int>()
-    for (row in shape) for (symbol in row) {
-        if (!symbol.isWhitespace()) symbols.merge(symbol, 1, Int::plus)
-    }
-    if (symbols.size == 1) {
-        val (symbol, amount) = symbols.entries.first()
-        val choice = choices[symbol] ?: return emptyMap()
-        return mapOf(choice to amount)
-    }
-    val counts = linkedMapOf<BukkitRecipeChoice, Int>()
-    for ((symbol, amount) in symbols) {
-        val choice = choices[symbol] ?: continue
-        counts.merge(choice, amount, Int::plus)
     }
     return counts
 }
