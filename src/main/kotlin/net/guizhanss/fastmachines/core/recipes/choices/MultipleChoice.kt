@@ -9,13 +9,14 @@ data class MultipleChoice(
     override val choices: Map<ItemWrapper, Int>,
 ) : RecipeChoice {
 
+    val amount: Int
+
     init {
         require(choices.isNotEmpty()) { "MultipleChoice requires at least one alternative" }
-        require(choices.values.all { it > 0 }) { "Recipe ingredient amount must be positive" }
-        require(choices.values.distinct().size == 1) { "All alternatives must require the same amount" }
+        amount = choices.values.first()
+        require(amount > 0) { "Recipe ingredient amount must be positive" }
+        require(choices.values.all { it == amount }) { "All alternatives must require the same amount" }
     }
-
-    val amount: Int = choices.values.first()
 
     override fun isValidItem(item: ItemStack) = choices.keys.any { it.isSimilarTo(item) }
 

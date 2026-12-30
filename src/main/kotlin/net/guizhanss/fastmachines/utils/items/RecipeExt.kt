@@ -9,18 +9,20 @@ import org.bukkit.inventory.RecipeChoice as BukkitRecipeChoice
 fun BukkitRecipeChoice.asFMRecipeChoice(amount: Int = 1) =
     when (this) {
         is BukkitRecipeChoice.MaterialChoice -> {
-            if (choices.size == 1) {
-                ExactChoice(ItemWrapper.of(choices.first()), amount)
+            val options = choices
+            if (options.size == 1) {
+                ExactChoice(ItemWrapper.ingredient(options.first()), amount)
             } else {
-                MultipleChoice(choices.associate { ItemWrapper.of(it) to amount })
+                MultipleChoice(options.associate { ItemWrapper.of(it) to amount })
             }
         }
 
         is BukkitRecipeChoice.ExactChoice -> {
-            if (choices.size == 1) {
-                ExactChoice(ItemWrapper.of(choices.first()), amount)
+            val options = choices
+            if (options.size == 1) {
+                ExactChoice(ItemWrapper.ingredient(options.first()), amount)
             } else {
-                MultipleChoice(choices.associate { ItemWrapper.of(it) to amount })
+                MultipleChoice(options.associate { ItemWrapper.of(it) to amount })
             }
         }
 
