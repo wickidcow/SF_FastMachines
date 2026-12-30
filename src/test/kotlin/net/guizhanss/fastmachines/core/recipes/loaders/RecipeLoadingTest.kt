@@ -9,6 +9,24 @@ import net.guizhanss.fastmachines.implementation.items.machines.base.limitCrafts
 
 class RecipeLoadingTest {
     @Test
+    fun `input keys match the previous ordering without changing or rerendering slots`() {
+        val examples = listOf("ax2", "ax10", "bx1", "", "a||b", "ax2", "ax2,bx1", "c", "b")
+        for (size in 0..examples.size) {
+            for (sample in listOf(examples.take(size), examples.take(size).reversed(), List(size) { "ax2" })) {
+                val slots = sample.toMutableList()
+                var calls = 0
+                val result = slots.sortedInputKey { value ->
+                    calls++
+                    value
+                }
+                assertEquals(sample.sorted().joinToString("||"), result)
+                assertEquals(size, calls)
+                assertEquals(sample, slots)
+            }
+        }
+    }
+
+    @Test
     fun `disabled diagnostics never render recipe contents before initialization`() {
         assertFalse(FastMachines.debugEnabled())
         FastMachines.debugLazy { error("disabled debug attempted to render an item") }
