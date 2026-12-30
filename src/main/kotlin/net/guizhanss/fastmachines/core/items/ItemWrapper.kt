@@ -17,8 +17,8 @@ data class ItemWrapper private constructor(
 ) {
 
     companion object {
-        // Preserve eager key snapshots for stock maps. Only a bounded registration
-        // grid can defer hashing while it compares independent ingredient copies.
+        // Live stock maps keep eager hashes. Registration can delay the hash of an
+        // owned ingredient until a lookup, grouping or consumption plan actually needs it.
         fun of(item: ItemStack): ItemWrapper = ingredient(item).also { it.hashCode() }
 
         internal fun ingredient(item: ItemStack): ItemWrapper {
@@ -33,7 +33,9 @@ data class ItemWrapper private constructor(
             return ItemWrapper(baseItem)
         }
 
-        fun of(material: Material) = ItemWrapper(ItemStack(material)).also { it.hashCode() }
+        internal fun ingredient(material: Material) = ItemWrapper(ItemStack(material))
+
+        fun of(material: Material) = ingredient(material).also { it.hashCode() }
     }
 
     // baseItem is an owned, amount-one snapshot. Registry sorting and exact

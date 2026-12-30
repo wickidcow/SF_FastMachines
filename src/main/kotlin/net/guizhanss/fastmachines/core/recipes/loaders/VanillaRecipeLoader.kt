@@ -60,7 +60,9 @@ class VanillaRecipeLoader<T : Recipe>(
             }
 
             is ShapelessRecipe -> {
-                val ingredients = recipe.choiceList.map { it.asFMRecipeChoice() }.consolidate()
+                val slots = recipe.choiceList.map { it.asFMRecipeChoice() }
+                // Every vanilla slot starts with amount one. A single slot needs no grouping or splitting.
+                val ingredients = if (slots.size == 1) slots else slots.consolidate()
                 rawRecipes.add(RawRecipe(ingredients, listOf(recipe.result.clone())))
             }
 

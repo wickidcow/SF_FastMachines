@@ -264,6 +264,42 @@ public final class BootstrapProbe extends JavaPlugin {
         require(before.equals(grid.getChoiceMap()), "Shaped recipe changed during registration");
     }
 
+    // Ordinary single-choice recipes need a detached item, but no component hash just to register.
+    private static void verifySingleChoiceRegistration(ClassLoader loader) throws Exception {
+        var source = new ItemStack(Material.PAPER, 3);
+        var stock = new NamespacedKey("fixture", "stock");
+        source.editMeta(meta -> meta.getPersistentDataContainer().set(stock, PersistentDataType.LONG, 731L));
+        var shaped = new ShapedRecipe(new NamespacedKey("fixture", "one_choice"), new ItemStack(Material.BOOK));
+        shaped.shape("A");
+        shaped.setIngredient('A', source);
+        var choice = (RecipeChoice.ExactChoice) shaped.getChoiceMap().get('A');
+        var material = new RecipeChoice.MaterialChoice(Material.PAPER);
+        var convert = Class.forName("net.guizhanss.fastmachines.utils.items.RecipeExtKt", true, loader)
+                .getMethod("asFMRecipeChoice", RecipeChoice.class, int.class);
+        var exact = convert.invoke(null, choice, 4);
+        var basic = convert.invoke(null, material, 2);
+        var getItem = exact.getClass().getMethod("getItem");
+        var getAmount = exact.getClass().getMethod("getAmount");
+        var key = getItem.invoke(exact);
+        var plain = getItem.invoke(basic);
+        var initialHash = key.getClass().getDeclaredField("itemHash");
+        require(initialHash.trySetAccessible() && initialHash.getInt(key) == 0 && initialHash.getInt(plain) == 0,
+                "Eagerly hashed a singleton recipe ingredient");
+        var getBase = key.getClass().getMethod("getBaseItem");
+        var snapshot = (ItemStack) getBase.invoke(key);
+        require(snapshot.getAmount() == 1 && snapshot.isSimilar(source) && source.getAmount() == 3
+                && !key.equals(plain) && getAmount.invoke(exact).equals(4) && getAmount.invoke(basic).equals(2),
+                "Recipe material, amount or typed identity changed");
+        source.editMeta(meta -> meta.getPersistentDataContainer().set(stock, PersistentDataType.LONG, 732L));
+        choice.getChoices().getFirst().editMeta(meta ->
+                meta.getPersistentDataContainer().set(stock, PersistentDataType.LONG, 733L));
+        require(!snapshot.isSimilar(source) && Long.valueOf(731L).equals(
+                snapshot.getItemMeta().getPersistentDataContainer().get(stock, PersistentDataType.LONG)),
+                "Recipe shared a mutable ingredient");
+        var hash = key.hashCode();
+        require(hash == snapshot.hashCode() && key.hashCode() == hash, "Deferred hash disagrees with owned snapshot");
+    }
+
     private static void verifyVanillaBatch(ClassLoader loader) throws Exception {
         String pkg = "net.guizhanss.fastmachines.";
         var machine = Class.forName(pkg + "implementation.items.machines.base.BaseFastMachine", true, loader);
@@ -330,6 +366,7 @@ public final class BootstrapProbe extends JavaPlugin {
     private static void verifyIngredientIdentity(ClassLoader loader) throws Exception {
         verifyRandomRecipes(loader);
         verifyShapedInputs(loader);
+        verifySingleChoiceRegistration(loader);
         verifyVanillaBatch(loader);
         var wrapper = Class.forName("net.guizhanss.fastmachines.core.items.ItemWrapper", true, loader);
         var companion = wrapper.getField("Companion").get(null);
