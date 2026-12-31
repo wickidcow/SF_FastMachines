@@ -18,12 +18,18 @@ class SlimefunRegistryListener(plugin: FastMachines) : Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     fun onRegistryLoaded(e: SlimefunItemRegistryFinalizedEvent) {
+        val started = System.nanoTime()
+        var slowest = 0L
+        var slowestId = ""
+        var registered = 0
         val batch = VanillaRecipeBatch { Bukkit.getServer().recipeIterator() }
         for (machine in FMRegistry.enabledFastMachines) {
             FastMachines.debugLazy { "Registering recipes for ${machine.javaClass.simpleName}" }
+            val before = System.nanoTime()
             try {
                 batch.load(machine)
                 machine.lockRecipes()
+                registered += machine.recipes.size
             } catch (ex: Exception) {
                 FastMachines.log(
                     Level.SEVERE,
@@ -31,6 +37,18 @@ class SlimefunRegistryListener(plugin: FastMachines) : Listener {
                     "An error has occurred while registering recipes for ${machine.javaClass.simpleName}",
                 )
             }
+            val elapsed = System.nanoTime() - before
+            if (elapsed > slowest) {
+                slowest = elapsed
+                slowestId = machine.id
+            }
+        }
+        val totalMs = (System.nanoTime() - started) / 1_000_000
+        if (totalMs >= 1000 || FastMachines.debugEnabled()) {
+            FastMachines.log(
+                Level.INFO,
+                "Registered $registered recipes in ${totalMs}ms. Slowest machine $slowestId took ${slowest / 1_000_000}ms."
+            )
         }
     }
 }

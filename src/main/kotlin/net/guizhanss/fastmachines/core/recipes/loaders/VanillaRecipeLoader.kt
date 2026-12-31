@@ -77,7 +77,8 @@ class VanillaRecipeLoader<T : Recipe>(
 // Keep a separate instance per slot for addon predicates that compare by identity.
 internal fun countShapedInputs(recipe: ShapedRecipe): Map<BukkitRecipeChoice, Int> {
     val choices = recipe.choiceMap
-    val counts = linkedMapOf<BukkitRecipeChoice, Int>()
+    // Most grids use few distinct ingredients. Merge with a single choice hash per slot.
+    val counts = LinkedHashMap<BukkitRecipeChoice, Int>(4)
     for (row in recipe.shape) {
         for (symbol in row) {
             if (symbol.isWhitespace()) continue
@@ -86,7 +87,7 @@ internal fun countShapedInputs(recipe: ShapedRecipe): Map<BukkitRecipeChoice, In
                 is BukkitRecipeChoice.MaterialChoice, is BukkitRecipeChoice.ExactChoice -> choice
                 else -> choice.clone()
             }
-            counts[key] = counts.getOrDefault(key, 0) + 1
+            counts.merge(key, 1, Int::plus)
         }
     }
     return counts

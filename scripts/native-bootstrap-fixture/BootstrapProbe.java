@@ -184,7 +184,17 @@ public final class BootstrapProbe extends JavaPlugin {
                 "Empty recipe grid gained an input");
         require(direct.invoke(null, (Object) new ItemStack[] {copy}).equals(List.of(exact.newInstance(keyA, 2))),
                 "An independent input inherited another grid's amount");
+        var counters = Class.forName(pkg + "core.recipes.loaders.GridInputs", true, loader);
+        var shared = counters.getConstructor().newInstance();
+        var count = counters.getMethod("count", ItemStack[].class);
+        var retained = (List<?>) count.invoke(shared, (Object) grid);
+        require(retained.equals(expected), "Reused tables changed the initial grid");
+        require(count.invoke(shared, (Object) new ItemStack[] {copy, copy}).equals(List.of(exact.newInstance(keyA, 4))),
+                "Ingredients leaked between recipes");
         copy.setItemMeta(null);
+        require(count.invoke(shared, (Object) new ItemStack[] {copy})
+                .equals(List.of(exact.newInstance(wrap.invoke(companion, copy), 2))) && retained.equals(expected),
+                "Previously seen ingredient was shared across grids");
         require(detached.equals(expected) && detached.hashCode() == expected.hashCode(),
                 "Deferred component hash saw a mutation to an input stack");
         var next = (Map<?, ?>) gridCounter.invoke(null, (Object) new ItemStack[] {copy, copy});
@@ -262,6 +272,12 @@ public final class BootstrapProbe extends JavaPlugin {
         require(List.copyOf(counts.keySet()).equals(List.of(before.get('A'), before.get('B')))
                 && List.copyOf(counts.values()).equals(List.of(4, 2)), "Shaped inputs lost order, metadata or amounts");
         require(before.equals(grid.getChoiceMap()), "Shaped recipe changed during registration");
+        var same = new ShapedRecipe(new NamespacedKey("fixture", "repeat"), new ItemStack(Material.BOOK));
+        same.shape("AAA", "A A", "AAA");
+        same.setIngredient('A', other);
+        var repeated = (Map<?, ?>) counter.invoke(null, same);
+        require(repeated.equals(Map.of(same.getChoiceMap().get('A'), 8)),
+                "Repeated shaped ingredient lost a slot or its component data");
     }
 
     // Ordinary single-choice recipes need a detached item, but no component hash just to register.

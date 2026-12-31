@@ -25,7 +25,7 @@ class SlimefunDisplayRecipeLoader(
 
         for (i in recipes.indices step 2) {
             val inputItem = recipes[i]
-            val input = listOf(ExactChoice(ItemWrapper.of(inputItem), inputItem.amount.coerceAtLeast(1)))
+            val input = listOf(ExactChoice(ItemWrapper.ingredient(inputItem), inputItem.amount.coerceAtLeast(1)))
             val output = listOf(recipes[i + 1])
 
             rawRecipes.add(RawRecipe(input, output))

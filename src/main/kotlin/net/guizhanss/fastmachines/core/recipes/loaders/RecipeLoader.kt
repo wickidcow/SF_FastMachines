@@ -4,6 +4,9 @@ import net.guizhanss.fastmachines.FastMachines
 import net.guizhanss.fastmachines.core.recipes.RandomRecipe
 import net.guizhanss.fastmachines.core.recipes.Recipe
 import net.guizhanss.fastmachines.core.recipes.StandardRecipe
+import net.guizhanss.fastmachines.core.recipes.choices.CraftingChoice
+import net.guizhanss.fastmachines.core.recipes.choices.ExactChoice
+import net.guizhanss.fastmachines.core.recipes.choices.MultipleChoice
 import net.guizhanss.fastmachines.core.recipes.choices.RecipeChoice
 import net.guizhanss.fastmachines.core.recipes.raw.RawRecipe
 import net.guizhanss.fastmachines.implementation.items.machines.base.BaseFastMachine
@@ -124,7 +127,30 @@ abstract class RecipeLoader(
         }
     }
 
-    private fun RawRecipe.inputKey() = inputs.sortedInputKey { it.choices.entries.displayKey() }
+    private fun RawRecipe.inputKey() = inputs.sortedInputKey { it.registrationKey() }
+}
+
+// These strings are only for sorting. Actual ingredient equality and consumption stay typed.
+internal fun RecipeChoice.registrationKey(): String = when (this) {
+    is CraftingChoice -> exact.registrationKey()
+    is ExactChoice -> "${item}x$amount"
+    is MultipleChoice -> choices.keys.uniformDisplayKey(amount)
+    else -> choices.entries.displayKey()
+}
+
+// MultipleChoice has already validated that each alternative needs the same quantity.
+// Sort the names before adding the suffix, including when one name prefixes another.
+internal fun <T> Collection<T>.uniformDisplayKey(amount: Int): String {
+    if (size == 1) return "${first()}x$amount"
+    val keys = iterator()
+    val names = Array(size) { keys.next().toString() }
+    names.sort()
+    return buildString {
+        for (i in names.indices) {
+            if (i != 0) append(',')
+            append(names[i]).append('x').append(amount)
+        }
+    }
 }
 
 // Cooking and single-ingredient recipes already have their final key. For larger grids,
