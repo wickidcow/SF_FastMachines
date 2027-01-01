@@ -459,6 +459,16 @@ public final class BootstrapProbe extends JavaPlugin {
                 "Read-only Slimefun ingredient rejected");
         var tagged = wrap.invoke(companion, paper);
         require((boolean) matches.invoke(null, tagged, changed, false), "same-ID presentation rejected");
+        var retagged = changed.clone();
+        Slimefun.getItemDataService().setItemData(retagged, "FM_OTHER");
+        require(!(boolean) matches.invoke(null, tagged, retagged, false)
+                && !(boolean) matches.invoke(null, tagged, ItemStackWrapper.wrap(retagged), false),
+                "Different Slimefun ID matched a recipe through the same base material");
+        require(!(boolean) matches.invoke(null, tagged, new ItemStack(Material.PAPER), false),
+                "Untagged ingredient matched a tagged recipe");
+        Slimefun.getItemDataService().setItemData(retagged, "FM_PROBE");
+        require((boolean) matches.invoke(null, tagged, retagged, false) && retagged.getAmount() == 6,
+                "Ingredient comparison retained a stale ID or edited the stack");
         changed.editMeta(meta -> meta.getPersistentDataContainer()
                 .set(new NamespacedKey("fixture", "stock"), PersistentDataType.LONG, 91L));
         require(!(boolean) matches.invoke(null, tagged, changed, false), "stock identity ignored");

@@ -24,19 +24,21 @@ fun ItemWrapper?.isSimilarTo(other: ItemStack?, checkLore: Boolean = false): Boo
 
     if (input.isSimilar(baseItem)) return true
     val original = baseItemMeta ?: return false
+    // Legacy can check a native stack's typed ID without copying its entire ItemMeta.
+    // Only reject here. Equal IDs still require the original metadata and component checks.
+    val service = if (Slimefun.instance() != null) Slimefun.getItemDataService() else null
+    val id = service?.getItemData(original)?.orElse(null)
+    if (id != null && id != service.getItemData(input).orElse(null)) return false
+
     if (!input.hasItemMeta()) return false
     val candidate = input.itemMeta
     if (original.hasDisplayName() != candidate.hasDisplayName()) return false
 
     // A same-ID item can have a localized name or a machine-generated count in lore. Everything
     // else, including typed PDC, custom models, enchantments and stored items, must still match.
-    if (Slimefun.instance() != null) {
-        val service = Slimefun.getItemDataService()
-        val id = service.getItemData(original)
-        if (id.isPresent) {
-            return id == service.getItemData(candidate) &&
-                input.matchesWithoutData(baseItem, Presentation.slimefun, true)
-        }
+    if (id != null) {
+        return id == service.getItemData(candidate).orElse(null) &&
+            input.matchesWithoutData(baseItem, Presentation.slimefun, true)
     }
 
     return !checkLore && input.matchesWithoutData(baseItem, Presentation.lore, true)
