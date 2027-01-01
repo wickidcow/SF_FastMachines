@@ -54,10 +54,13 @@ data class ItemWrapper private constructor(
         return baseItem.hashCode().also { itemHash = it }
     }
 
-    override fun toString(): String {
+    override fun toString(): String = displayLabel("")
+
+    // Render the sort suffix with the label, without building a second copy of a long name.
+    internal fun displayLabel(suffix: String): String {
         val sf = SlimefunItem.getByItem(baseItem)
-        if (sf != null) return "ItemWrapper(slimefunId=${sf.id})"
+        if (sf != null) return "ItemWrapper(slimefunId=${sf.id})$suffix"
         val meta = baseItemMeta
-        return "ItemWrapper(type=${baseItem.type}${if (meta != null) ", meta=$meta" else ""})"
+        return "ItemWrapper(type=${baseItem.type}${if (meta != null) ", meta=$meta" else ""})$suffix"
     }
 }
