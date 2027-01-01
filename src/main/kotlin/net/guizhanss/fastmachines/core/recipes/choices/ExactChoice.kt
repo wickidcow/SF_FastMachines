@@ -14,7 +14,12 @@ data class ExactChoice(
         require(amount > 0) { "Recipe ingredient amount must be positive" }
     }
 
-    override val choices: Map<ItemWrapper, Int> = Collections.singletonMap(item, amount)
+    // Registration, matching and consumption already have the item and amount.
+    // Only callers of the general choice API need a map. Its contents are immutable.
+    @Volatile private var choiceMap: Map<ItemWrapper, Int>? = null
+
+    override val choices: Map<ItemWrapper, Int>
+        get() = choiceMap ?: Collections.singletonMap(item, amount).also { choiceMap = it }
 
     override fun isValidItem(item: ItemStack) = this.item.isSimilarTo(item)
 

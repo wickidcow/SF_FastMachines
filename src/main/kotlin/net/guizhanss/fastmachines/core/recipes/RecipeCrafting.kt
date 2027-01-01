@@ -59,6 +59,10 @@ private fun Recipe.createAllocationRequirements(
 }
 
 private fun RecipeChoice.requiredAmount(): Int {
+    // Both forms use ExactChoice's validated positive count. Preserve validation
+    // of mutable alternative maps and addon choices on every inventory check.
+    if (this is ExactChoice) return amount
+    if (this is CraftingChoice) return exact.amount
     val amounts = choices.values.distinct()
     require(amounts.size == 1 && amounts.first() > 0) {
         "Recipe alternatives must all have one positive required amount: $this"

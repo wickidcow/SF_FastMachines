@@ -260,6 +260,19 @@ public final class BootstrapProbe extends JavaPlugin {
                 "A predicate example became a material requirement or preview order changed");
         require(((List<?>) match.invoke(null, options, Map.of(), world)).isEmpty(),
                 "Clearing the inputs left a preview behind");
+        var mapField = exact.getDeclaringClass().getDeclaredField("choiceMap");
+        require(mapField.trySetAccessible() && mapField.get(a) == null && mapField.get(c) == null,
+                "Loading, previewing or allocating an exact recipe built its public choice map");
+        var getChoices = exact.getDeclaringClass().getMethod("getChoices");
+        var exposed = (Map<?, ?>) getChoices.invoke(a);
+        require(exposed.equals(Map.of(keyA, 2)) && getChoices.invoke(a) == exposed,
+                "Exact ingredient map lost its typed key, required count or reuse");
+        try {
+            exposed.clear();
+            throw new AssertionError("Recipe exposed a mutable choice map");
+        } catch (UnsupportedOperationException expectedReadOnly) {
+            require(exposed.size() == 1, "Attempted mutation changed a recipe");
+        }
         require(first.getAmount() == 6 && other.getAmount() == 6, "Source quantity changed");
     }
 
