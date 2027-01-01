@@ -53,8 +53,8 @@ class RandomInputTest {
             override fun toString() = label.also { renders++ }
         }
 
-        val names = listOf("a", "a1", "a", "ax1,b", "a||c", "", "b")
-        for (n in 1..names.size) for (amount in listOf(1, 10, Int.MAX_VALUE)) {
+        val names = listOf("a", "a1", "a", "ax1,b", "a||c", "", "b", "ℕ🍵".repeat(128))
+        for (n in 0..names.size) for (amount in listOf(1, 10, Int.MAX_VALUE)) {
             val choices = names.take(n).map(::Key).associateWith { amount }
             val previous = choices.entries.displayKey()
             assertEquals(previous, choices.keys.uniformDisplayKey(amount))

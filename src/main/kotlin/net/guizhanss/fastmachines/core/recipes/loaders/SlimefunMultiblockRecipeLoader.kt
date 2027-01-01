@@ -31,8 +31,9 @@ internal fun Array<out ItemStack?>.exactRecipeInputs(): List<ExactChoice> = Grid
 
 // One counter per multiblock load. Reuse the small lookup tables, never the ingredients.
 internal class GridInputs {
-    private val snapshots = IdentityHashMap<ItemStack, GridIngredient>(9)
-    private val groups = ArrayList<GridIngredient>(9)
+    private val snapshots = IdentityHashMap<ItemStack, Int>(9)
+    private val items = ArrayList<ItemWrapper>(9)
+    private val amounts = IntArray(9)
 
     fun count(grid: Array<out ItemStack?>): List<ExactChoice> = collect(grid) { it }
 
@@ -41,24 +42,30 @@ internal class GridInputs {
     // Build the final list directly. Keep the workbench matcher around the exact, owned ingredient.
     private inline fun <T> collect(grid: Array<out ItemStack?>, wrap: (ExactChoice) -> T): List<T> {
         snapshots.clear()
-        groups.clear()
+        items.clear()
         // Keep the indexed counter for unbounded addon grids.
         if (grid.size > 9) return grid.countRecipeInputs().map { (item, amount) -> wrap(ExactChoice(item, amount)) }
 
         for (source in grid) {
             if (source == null || source.type.isAir) continue
-            val group = snapshots.getOrPut(source) {
+            val index = snapshots.getOrPut(source) {
                 val key = ItemWrapper.ingredient(source)
-                // A shared ID or label is insufficient. Preserve strict equality and first-seen order.
-                groups.firstOrNull { key == it.key } ?: GridIngredient(key).also { groups.add(it) }
+                // Compare detached items, never just their material or Slimefun ID.
+                val existing = items.indexOf(key)
+                if (existing >= 0) {
+                    existing
+                } else {
+                    val next = items.size
+                    items.add(key)
+                    amounts[next] = 0
+                    next
+                }
             }
-            group.amount += source.amount
+            amounts[index] += source.amount
         }
-        return groups.map { wrap(ExactChoice(it.key, it.amount)) }
+        return List(items.size) { wrap(ExactChoice(items[it], amounts[it])) }
     }
 }
-
-private class GridIngredient(val key: ItemWrapper, var amount: Int = 0)
 
 /**
  * A [RecipeLoader] that loads recipes from a [MultiBlockMachine].

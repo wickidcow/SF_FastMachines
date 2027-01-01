@@ -290,6 +290,43 @@ public final class BootstrapProbe extends JavaPlugin {
         require(first.getAmount() == 6 && other.getAmount() == 6, "Source quantity changed");
     }
 
+    private static void verifyShapelessInputs(ClassLoader loader) throws Exception {
+        var convert = Class.forName("net.guizhanss.fastmachines.utils.items.RecipeExtKt", true, loader)
+                .getMethod("asFMRecipeChoice", RecipeChoice.class, int.class);
+        var consolidate = Class.forName("net.guizhanss.fastmachines.utils.RecipeChoiceExtKt", true, loader)
+                .getMethod("consolidate", List.class);
+        var key = new NamespacedKey("fixture", "stock");
+        var one = new ItemStack(Material.PAPER);
+        one.editMeta(meta -> {
+            meta.setMaxStackSize(2);
+            meta.getPersistentDataContainer().set(key, PersistentDataType.LONG, 1L);
+        });
+        var two = one.clone();
+        two.editMeta(meta -> meta.getPersistentDataContainer().set(key, PersistentDataType.LONG, 2L));
+        var a = convert.invoke(null, new RecipeChoice.ExactChoice(one), 1);
+        var b = convert.invoke(null, new RecipeChoice.ExactChoice(two), 1);
+        var pair = convert.invoke(null, new RecipeChoice.ExactChoice(one.clone()), 2);
+        var options = new RecipeChoice.MaterialChoice(Material.PAPER, Material.STICK);
+        var reversed = new RecipeChoice.MaterialChoice(Material.STICK, Material.PAPER);
+        var either = convert.invoke(null, options, 1);
+        var alsoEither = convert.invoke(null, reversed, 1);
+        var predicate = Class.forName("net.guizhanss.fastmachines.core.recipes.choices.PredicateChoice", true, loader)
+                .getConstructor(RecipeChoice.class, int.class).newInstance(options, 1);
+
+        var slots = List.of(predicate, a, either, b, a, alsoEither, a, predicate);
+        var merged = (List<?>) consolidate.invoke(null, slots);
+        var both = convert.invoke(null, options, 2);
+        require(merged.equals(List.of(pair, a, b, both, predicate, predicate)),
+                "Shapeless ingredients lost typed stock, stack limits, groups, or predicate slots");
+        require(merged.get(4) == predicate && merged.get(5) == predicate, "Replaced predicate matcher");
+        var getChoices = both.getClass().getMethod("getChoices");
+        var actual = (Map<?, ?>) getChoices.invoke(merged.get(3));
+        var original = (Map<?, ?>) getChoices.invoke(either);
+        require(List.copyOf(actual.keySet()).equals(List.copyOf(original.keySet()))
+                && original.values().stream().allMatch(Integer.valueOf(1)::equals),
+                "Alternative order or source quantities changed");
+    }
+
     private static void verifyShapedInputs(ClassLoader loader) throws Exception {
         class CountingRecipe extends ShapedRecipe {
             int reads;
@@ -432,6 +469,7 @@ public final class BootstrapProbe extends JavaPlugin {
     private static void verifyIngredientIdentity(ClassLoader loader) throws Exception {
         verifyRandomRecipes(loader);
         verifyShapedInputs(loader);
+        verifyShapelessInputs(loader);
         verifySingleChoiceRegistration(loader);
         verifyVanillaBatch(loader);
         var wrapper = Class.forName("net.guizhanss.fastmachines.core.items.ItemWrapper", true, loader);
