@@ -7,6 +7,7 @@ import net.guizhanss.fastmachines.FastMachines
 import net.guizhanss.fastmachines.core.items.ItemWrapper
 import net.guizhanss.fastmachines.core.recipes.Recipe
 import net.guizhanss.fastmachines.core.recipes.createConsumptionPlan
+import net.guizhanss.fastmachines.core.recipes.matchingRecipes
 import net.guizhanss.fastmachines.core.recipes.maxCraftableAmount
 import net.guizhanss.fastmachines.utils.consumeItems
 import net.guizhanss.fastmachines.utils.countItems
@@ -71,11 +72,7 @@ class FastMachineCache(
         FastMachines.debugLazy { "Inputs: $inputs" }
         FastMachines.debugLazy { "Recipe count: ${machine.recipes.size}" }
 
-        val possibleRecipes = machine.recipes.filter { recipe ->
-            !recipe.isDisabledIn(pos.world) && recipe.inputs.all { choice ->
-                inputs.keys.any { inputItem -> choice.isValidItem(inputItem.baseItem) }
-            }
-        }
+        val possibleRecipes = machine.recipes.matchingRecipes(inputs, pos.world)
 
         FastMachines.debugLazy { "Possible recipes: $possibleRecipes" }
 

@@ -237,6 +237,42 @@ public final class BootstrapProbe extends JavaPlugin {
                 && List.of(stone).equals(results.get(List.of(b))), "Random outputs crossed stock identities");
         require(List.of(stone, sand).equals(results.get(List.of(c, a))),
                 "Second input, weight or registration order lost");
+        var match = plan.getDeclaringClass().getMethod("matchingRecipes", List.class, Map.class, org.bukkit.World.class);
+        var world = Bukkit.getWorlds().getFirst();
+        var onlyA = (List<?>) match.invoke(null, recipes, Map.of(keyA, 6), world);
+        require(onlyA.size() == 1 && List.of(sand, sand).equals(recipe.getMethod("getOutputs").invoke(onlyA.getFirst())),
+                "Preview admitted another stock variant or missed the random recipe");
+        require(((List<?>) match.invoke(null, recipes, Map.of(keyC, 1), world)).isEmpty(),
+                "Preview reused materials across input refreshes");
+        require(((List<?>) match.invoke(null, recipes, Map.of(keyC, 1, keyA, 6), world)).size() == 2,
+                "Preview dropped the second ingredient");
+
+        var standard = Class.forName(pkg + "core.recipes.StandardRecipe", true, loader)
+                .getConstructor(List.class, ItemStack.class);
+        var crafting = Class.forName(pkg + "core.recipes.choices.CraftingChoice", true, loader)
+                .getConstructor(exact.getDeclaringClass()).newInstance(c);
+        var predicate = Class.forName(pkg + "core.recipes.choices.PredicateChoice", true, loader)
+                .getConstructor(RecipeChoice.class, int.class)
+                .newInstance(new RecipeChoice.MaterialChoice(Material.PAPER, Material.STICK), 1);
+        var options = List.of(standard.newInstance(List.of(predicate), stone),
+                standard.newInstance(List.of(crafting), sand), standard.newInstance(List.of(a), stone));
+        require(options.subList(0, 2).equals(match.invoke(null, options, Map.of(keyC, 1), world)),
+                "A predicate example became a material requirement or preview order changed");
+        require(((List<?>) match.invoke(null, options, Map.of(), world)).isEmpty(),
+                "Clearing the inputs left a preview behind");
+        var mapField = exact.getDeclaringClass().getDeclaredField("choiceMap");
+        require(mapField.trySetAccessible() && mapField.get(a) == null && mapField.get(c) == null,
+                "Loading, previewing or allocating an exact recipe built its public choice map");
+        var getChoices = exact.getDeclaringClass().getMethod("getChoices");
+        var exposed = (Map<?, ?>) getChoices.invoke(a);
+        require(exposed.equals(Map.of(keyA, 2)) && getChoices.invoke(a) == exposed,
+                "Exact ingredient map lost its typed key, required count or reuse");
+        try {
+            exposed.clear();
+            throw new AssertionError("Recipe exposed a mutable choice map");
+        } catch (UnsupportedOperationException expectedReadOnly) {
+            require(exposed.size() == 1, "Attempted mutation changed a recipe");
+        }
         require(first.getAmount() == 6 && other.getAmount() == 6, "Source quantity changed");
     }
 
