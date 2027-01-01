@@ -13,7 +13,7 @@ fun BukkitRecipeChoice.asFMRecipeChoice(amount: Int = 1) =
             if (options.size == 1) {
                 ExactChoice(ItemWrapper.ingredient(options.first()), amount)
             } else {
-                MultipleChoice(options.associate { ItemWrapper.of(it) to amount })
+                MultipleChoice(options.associateBy({ ItemWrapper.of(it) }, { amount }))
             }
         }
 
@@ -22,7 +22,7 @@ fun BukkitRecipeChoice.asFMRecipeChoice(amount: Int = 1) =
             if (options.size == 1) {
                 ExactChoice(ItemWrapper.ingredient(options.first()), amount)
             } else {
-                MultipleChoice(options.associate { ItemWrapper.of(it) to amount })
+                MultipleChoice(options.associateBy({ ItemWrapper.of(it) }, { amount }))
             }
         }
 

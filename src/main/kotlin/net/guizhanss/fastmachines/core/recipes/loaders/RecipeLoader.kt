@@ -141,14 +141,17 @@ internal fun RecipeChoice.registrationKey(): String = when (this) {
 // MultipleChoice has already validated that each alternative needs the same quantity.
 // Sort the names before adding the suffix, including when one name prefixes another.
 internal fun <T> Collection<T>.uniformDisplayKey(amount: Int): String {
+    if (isEmpty()) return ""
     if (size == 1) return "${first()}x$amount"
     val keys = iterator()
-    val names = Array(size) { keys.next().toString() }
+    val suffix = "x$amount"
+    var length = size * (suffix.length + 1) - 1
+    val names = Array(size) { keys.next().toString().also { length += it.length } }
     names.sort()
-    return buildString {
+    return buildString(length) {
         for (i in names.indices) {
             if (i != 0) append(',')
-            append(names[i]).append('x').append(amount)
+            append(names[i]).append(suffix)
         }
     }
 }

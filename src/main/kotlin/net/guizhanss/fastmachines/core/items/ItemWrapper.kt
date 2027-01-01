@@ -4,6 +4,7 @@ import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItem
 import io.github.thebusybiscuit.slimefun4.utils.itemstack.ItemStackWrapper
 import org.bukkit.Material
 import org.bukkit.inventory.ItemStack
+import org.bukkit.inventory.meta.ItemMeta
 
 /**
  * Immutable amount-one identity used as a map key.
@@ -38,9 +39,24 @@ data class ItemWrapper private constructor(
         fun of(material: Material) = ingredient(material).also { it.hashCode() }
     }
 
-    // baseItem is an owned, amount-one snapshot. Registry sorting and exact
-    // component matches need no Bukkit ItemMeta for identified Slimefun items.
-    val baseItemMeta by lazy { if (baseItem.hasItemMeta()) baseItem.itemMeta else null }
+    // Keep the lazy, nullable snapshot on the wrapper instead of allocating a
+    // delegate and initializer for every ingredient. Publish metadata before the flag.
+    @Volatile private var metaReady = false
+    private var metadata: ItemMeta? = null
+
+    val baseItemMeta: ItemMeta?
+        get() {
+            if (!metaReady) readMeta()
+            return metadata
+        }
+
+    @Synchronized
+    private fun readMeta() {
+        if (metaReady) return
+        metadata = if (baseItem.hasItemMeta()) baseItem.itemMeta else null
+        metaReady = true
+    }
+
     // Small recipe grids compare detached snapshots directly. Avoid hashing every
     // component until the wrapper is actually used as a key, without allocating a
     // lazy delegate on the live inventory path. Zero is a valid (uncached) hash.

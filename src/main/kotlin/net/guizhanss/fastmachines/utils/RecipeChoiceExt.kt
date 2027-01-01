@@ -1,36 +1,39 @@
 package net.guizhanss.fastmachines.utils
 
+import net.guizhanss.fastmachines.core.items.ItemWrapper
 import net.guizhanss.fastmachines.core.recipes.choices.ExactChoice
 import net.guizhanss.fastmachines.core.recipes.choices.MultipleChoice
 import net.guizhanss.fastmachines.core.recipes.choices.RecipeChoice
 
 /** Consolidates repeated exact ingredients and repeated alternative groups. */
 fun List<RecipeChoice>.consolidate(): List<RecipeChoice> {
-    val exactChoices = filterIsInstance<ExactChoice>()
-    val multipleChoices = filterIsInstance<MultipleChoice>()
-    val unknownChoices = filterNot { it is ExactChoice || it is MultipleChoice }
-
-    // Keep consolidated requirements representable by real inventory stacks. Recipes such as
-    // repeated low-stack-size ingredients can otherwise produce one impossible ExactChoice.
-    val mergedExact = exactChoices.groupBy { it.item }.flatMap { (item, entries) ->
-        val totalAmount = entries.sumOf { it.amount }
-        val maxStackSize = item.baseItem.maxStackSize.coerceAtLeast(1)
-        buildList {
-            var remaining = totalAmount
-            while (remaining > 0) {
-                val amount = minOf(remaining, maxStackSize)
-                add(ExactChoice(item, amount))
-                remaining -= amount
-            }
+    // Sum requirements in first-seen order. Keep exact items, alternative sets and
+    // custom predicates separate, even if they have the same display item.
+    val exact = LinkedHashMap<ItemWrapper, Int>()
+    val alternatives = LinkedHashMap<Set<ItemWrapper>, Int>()
+    val predicates = ArrayList<RecipeChoice>()
+    for (choice in this) {
+        when (choice) {
+            is ExactChoice -> exact.merge(choice.item, choice.amount, Int::plus)
+            is MultipleChoice -> alternatives.merge(choice.choices.keys.toSet(), choice.amount, Int::plus)
+            else -> predicates.add(choice)
         }
     }
 
-    val mergedMultiple = multipleChoices
-        .groupBy { choice -> choice.choices.keys.toSet() }
-        .map { (items, entries) ->
-            val amount = entries.sumOf { it.amount }
-            MultipleChoice(items.associateWith { amount })
+    val merged = ArrayList<RecipeChoice>(exact.size + alternatives.size + predicates.size)
+    for ((item, total) in exact) {
+        // A low-stack-size item may still require more than one inventory slot.
+        val limit = item.baseItem.maxStackSize.coerceAtLeast(1)
+        var remaining = total
+        while (remaining > 0) {
+            val amount = minOf(remaining, limit)
+            merged.add(ExactChoice(item, amount))
+            remaining -= amount
         }
-
-    return mergedExact + mergedMultiple + unknownChoices
+    }
+    for ((items, amount) in alternatives) {
+        merged.add(MultipleChoice(items.associateWith { amount }))
+    }
+    merged.addAll(predicates)
+    return merged
 }
