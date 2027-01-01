@@ -10,7 +10,7 @@ import net.guizhanss.fastmachines.implementation.items.machines.base.limitCrafts
 class RecipeLoadingTest {
     @Test
     fun `input keys match the previous ordering without changing or rerendering slots`() {
-        val examples = listOf("ax2", "ax10", "bx1", "", "a||b", "ax2", "ax2,bx1", "c", "b")
+        val examples = listOf("ax2", "ax10", "bx1", "", "a||b", "ax2", "ax2,bx1", "c", "b", "ℕ🍵".repeat(128))
         for (size in 0..examples.size) {
             for (sample in listOf(examples.take(size), examples.take(size).reversed(), List(size) { "ax2" })) {
                 val slots = sample.toMutableList()

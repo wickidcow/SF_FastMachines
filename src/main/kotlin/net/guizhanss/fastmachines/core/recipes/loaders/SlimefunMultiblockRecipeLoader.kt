@@ -34,11 +34,16 @@ internal class GridInputs {
     private val snapshots = IdentityHashMap<ItemStack, GridIngredient>(9)
     private val groups = ArrayList<GridIngredient>(9)
 
-    fun count(grid: Array<out ItemStack?>): List<ExactChoice> {
+    fun count(grid: Array<out ItemStack?>): List<ExactChoice> = collect(grid) { it }
+
+    fun workbench(grid: Array<out ItemStack?>): List<CraftingChoice> = collect(grid, ::CraftingChoice)
+
+    // Build the final list directly. Keep the workbench matcher around the exact, owned ingredient.
+    private inline fun <T> collect(grid: Array<out ItemStack?>, wrap: (ExactChoice) -> T): List<T> {
         snapshots.clear()
         groups.clear()
         // Keep the indexed counter for unbounded addon grids.
-        if (grid.size > 9) return grid.countRecipeInputs().map { (item, amount) -> ExactChoice(item, amount) }
+        if (grid.size > 9) return grid.countRecipeInputs().map { (item, amount) -> wrap(ExactChoice(item, amount)) }
 
         for (source in grid) {
             if (source == null || source.type.isAir) continue
@@ -49,7 +54,7 @@ internal class GridInputs {
             }
             group.amount += source.amount
         }
-        return groups.map { ExactChoice(it.key, it.amount) }
+        return groups.map { wrap(ExactChoice(it.key, it.amount)) }
     }
 }
 
@@ -74,8 +79,7 @@ class SlimefunMultiblockRecipeLoader(
         val workbench = id == "ENHANCED_CRAFTING_TABLE" || id == "MAGIC_WORKBENCH" || id == "ARMOR_FORGE"
         val counter = GridInputs()
         for (i in recipes.indices step 2) {
-            val ingredients = counter.count(recipes[i])
-            val input = if (workbench) ingredients.map(::CraftingChoice) else ingredients
+            val input = if (workbench) counter.workbench(recipes[i]) else counter.count(recipes[i])
             val output = recipes[i + 1].toList()
 
             rawRecipes.add(RawRecipe(input, output))

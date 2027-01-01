@@ -133,7 +133,7 @@ abstract class RecipeLoader(
 // These strings are only for sorting. Actual ingredient equality and consumption stay typed.
 internal fun RecipeChoice.registrationKey(): String = when (this) {
     is CraftingChoice -> exact.registrationKey()
-    is ExactChoice -> "${item}x$amount"
+    is ExactChoice -> item.displayLabel(if (amount == 1) "x1" else "x$amount")
     is MultipleChoice -> choices.keys.uniformDisplayKey(amount)
     else -> choices.entries.displayKey()
 }
@@ -166,9 +166,13 @@ internal inline fun <T> List<T>.sortedInputKey(render: (T) -> String): String {
         }
     }
     val entries = iterator()
-    val keys = Array(size) { render(entries.next()) }
+    var length = 2 * (size - 1)
+    val keys = Array(size) { render(entries.next()).also { length += it.length } }
     keys.sort()
-    return keys.joinToString("||")
+    return buildString(length) {
+        append(keys[0])
+        for (i in 1 until keys.size) append("||").append(keys[i])
+    }
 }
 
 internal fun <T> Collection<Map.Entry<T, Int>>.displayKey(): String {

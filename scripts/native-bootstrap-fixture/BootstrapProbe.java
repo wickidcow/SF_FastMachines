@@ -187,13 +187,28 @@ public final class BootstrapProbe extends JavaPlugin {
         var counters = Class.forName(pkg + "core.recipes.loaders.GridInputs", true, loader);
         var shared = counters.getConstructor().newInstance();
         var count = counters.getMethod("count", ItemStack[].class);
+        var workbench = counters.getMethod("workbench", ItemStack[].class);
+        var asCrafting = Class.forName(pkg + "core.recipes.choices.CraftingChoice", true, loader)
+                .getConstructor(exact.getDeclaringClass());
+        var workbenchExpected = List.of(asCrafting.newInstance(expected.get(0)),
+                asCrafting.newInstance(expected.get(1)), asCrafting.newInstance(expected.get(2)));
+        var workbenchInputs = (List<?>) workbench.invoke(shared, (Object) grid);
+        require(workbenchInputs.equals(workbenchExpected)
+                && workbench.invoke(shared, (Object) Arrays.copyOf(grid, 10)).equals(workbenchExpected),
+                "Workbench lost a typed variant, quantity, slot order or crafting matcher");
+        var format = Class.forName(pkg + "core.recipes.loaders.RecipeLoaderKt", true, loader)
+                .getMethod("registrationKey", Class.forName(pkg + "core.recipes.choices.RecipeChoice", true, loader));
+        require(format.invoke(null, workbenchInputs.get(0)).equals(keyA + "x20")
+                && format.invoke(null, exact.newInstance(keyC, 1)).equals(keyC + "x1"),
+                "Registration label changed for a Slimefun ingredient or plain material");
         var retained = (List<?>) count.invoke(shared, (Object) grid);
         require(retained.equals(expected), "Reused tables changed the initial grid");
         require(count.invoke(shared, (Object) new ItemStack[] {copy, copy}).equals(List.of(exact.newInstance(keyA, 4))),
                 "Ingredients leaked between recipes");
         copy.setItemMeta(null);
         require(count.invoke(shared, (Object) new ItemStack[] {copy})
-                .equals(List.of(exact.newInstance(wrap.invoke(companion, copy), 2))) && retained.equals(expected),
+                .equals(List.of(exact.newInstance(wrap.invoke(companion, copy), 2))) && retained.equals(expected)
+                && workbenchInputs.equals(workbenchExpected),
                 "Previously seen ingredient was shared across grids");
         require(detached.equals(expected) && detached.hashCode() == expected.hashCode(),
                 "Deferred component hash saw a mutation to an input stack");
@@ -249,8 +264,7 @@ public final class BootstrapProbe extends JavaPlugin {
 
         var standard = Class.forName(pkg + "core.recipes.StandardRecipe", true, loader)
                 .getConstructor(List.class, ItemStack.class);
-        var crafting = Class.forName(pkg + "core.recipes.choices.CraftingChoice", true, loader)
-                .getConstructor(exact.getDeclaringClass()).newInstance(c);
+        var crafting = asCrafting.newInstance(c);
         var predicate = Class.forName(pkg + "core.recipes.choices.PredicateChoice", true, loader)
                 .getConstructor(RecipeChoice.class, int.class)
                 .newInstance(new RecipeChoice.MaterialChoice(Material.PAPER, Material.STICK), 1);
