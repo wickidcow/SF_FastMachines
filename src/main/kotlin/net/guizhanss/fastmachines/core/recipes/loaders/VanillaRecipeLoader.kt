@@ -3,6 +3,7 @@
 package net.guizhanss.fastmachines.core.recipes.loaders
 
 import net.guizhanss.fastmachines.FastMachines
+import net.guizhanss.fastmachines.core.recipes.choices.RecipeChoice
 import net.guizhanss.fastmachines.core.recipes.raw.RawRecipe
 import net.guizhanss.fastmachines.implementation.items.machines.base.BaseFastMachine
 import net.guizhanss.fastmachines.utils.consolidate
@@ -32,10 +33,11 @@ class VanillaRecipeLoader<T : Recipe>(
     internal fun accepts(recipe: Recipe) = recipeClass.isInstance(recipe)
 
     private fun collect(iterator: Iterator<Recipe>) {
+        val shaped = ShapedInputs()
         for (recipe in iterator) {
             if (accepts(recipe)) {
                 try {
-                    registerRecipe(recipe as T)
+                    registerRecipe(recipe as T, shaped)
                 } catch (e: Exception) {
                     // A malformed or unsupported addon recipe must not prevent every other
                     // vanilla/ItemsAdder recipe from loading into this machine.
@@ -50,12 +52,10 @@ class VanillaRecipeLoader<T : Recipe>(
         }
     }
 
-    private fun registerRecipe(recipe: T) {
+    private fun registerRecipe(recipe: T, shaped: ShapedInputs) {
         when (recipe) {
             is ShapedRecipe -> {
-                val ingredients = countShapedInputs(recipe).map { (choice, amount) ->
-                    choice.asFMRecipeChoice(amount)
-                }
+                val ingredients = shaped.count(recipe)
                 rawRecipes.add(RawRecipe(ingredients, listOf(recipe.result.clone())))
             }
 
@@ -73,22 +73,35 @@ class VanillaRecipeLoader<T : Recipe>(
     }
 }
 
-// Paper clones the entire map on every read. Share one defensive copy for the grid.
-// Keep a separate instance per slot for addon predicates that compare by identity.
-internal fun countShapedInputs(recipe: ShapedRecipe): Map<BukkitRecipeChoice, Int> {
-    val choices = recipe.choiceMap
-    // Most grids use few distinct ingredients. Merge with a single choice hash per slot.
-    val counts = LinkedHashMap<BukkitRecipeChoice, Int>(4)
-    for (row in recipe.shape) {
-        for (symbol in row) {
-            if (symbol.isWhitespace()) continue
-            val choice = choices[symbol] ?: continue
-            val key = when (choice) {
-                is BukkitRecipeChoice.MaterialChoice, is BukkitRecipeChoice.ExactChoice -> choice
-                else -> choice.clone()
+// A normal grid has at most nine slots. Look up choices in first-seen order without hashing
+// every native component in ExactChoice. Only the scratch space lives across recipes.
+internal class ShapedInputs {
+    private val keys = ArrayList<BukkitRecipeChoice>(9)
+    private var counts = IntArray(9)
+
+    fun count(recipe: ShapedRecipe): List<RecipeChoice> {
+        keys.clear()
+        // Paper clones the complete map on each read.
+        val choices = recipe.choiceMap
+        for (row in recipe.shape) {
+            for (symbol in row) {
+                if (symbol.isWhitespace()) continue
+                val choice = choices[symbol] ?: continue
+                val key = when (choice) {
+                    is BukkitRecipeChoice.MaterialChoice, is BukkitRecipeChoice.ExactChoice -> choice
+                    // An addon predicate may compare by identity. Give each slot its own instance.
+                    else -> choice.clone()
+                }
+                val index = keys.indexOf(key)
+                if (index >= 0) {
+                    counts[index]++
+                } else {
+                    if (keys.size == counts.size) counts = counts.copyOf(counts.size * 2)
+                    counts[keys.size] = 1
+                    keys.add(key)
+                }
             }
-            counts.merge(key, 1, Int::plus)
         }
+        return List(keys.size) { keys[it].asFMRecipeChoice(counts[it]) }
     }
-    return counts
 }

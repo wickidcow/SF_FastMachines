@@ -352,19 +352,24 @@ public final class BootstrapProbe extends JavaPlugin {
         grid.setIngredient('C', item.clone());
         var before = grid.getChoiceMap();
         grid.reads = 0;
-        var counter = Class.forName("net.guizhanss.fastmachines.core.recipes.loaders.VanillaRecipeLoaderKt", true, loader)
-                .getMethod("countShapedInputs", ShapedRecipe.class);
-        var counts = (Map<?, ?>) counter.invoke(null, grid);
+        var counter = Class.forName("net.guizhanss.fastmachines.core.recipes.loaders.ShapedInputs", true, loader)
+                .getConstructor().newInstance();
+        var count = counter.getClass().getMethod("count", ShapedRecipe.class);
+        var convert = Class.forName("net.guizhanss.fastmachines.utils.items.RecipeExtKt", true, loader)
+                .getMethod("asFMRecipeChoice", RecipeChoice.class, int.class);
+        var counts = (List<?>) count.invoke(counter, grid);
         require(grid.reads == 1, "Repeatedly cloned the shaped choice map");
-        require(List.copyOf(counts.keySet()).equals(List.of(before.get('A'), before.get('B')))
-                && List.copyOf(counts.values()).equals(List.of(4, 2)), "Shaped inputs lost order, metadata or amounts");
+        var expected = List.of(convert.invoke(null, before.get('A'), 4), convert.invoke(null, before.get('B'), 2));
+        require(counts.equals(expected), "Shaped inputs lost order, metadata or amounts");
         require(before.equals(grid.getChoiceMap()), "Shaped recipe changed during registration");
         var same = new ShapedRecipe(new NamespacedKey("fixture", "repeat"), new ItemStack(Material.BOOK));
         same.shape("AAA", "A A", "AAA");
         same.setIngredient('A', other);
-        var repeated = (Map<?, ?>) counter.invoke(null, same);
-        require(repeated.equals(Map.of(same.getChoiceMap().get('A'), 8)),
+        var repeated = (List<?>) count.invoke(counter, same);
+        require(repeated.equals(List.of(convert.invoke(null, same.getChoiceMap().get('A'), 8))),
                 "Repeated shaped ingredient lost a slot or its component data");
+        require(counts.equals(expected), "Second grid overwrote a previous recipe");
+        require(count.invoke(counter, grid).equals(expected), "Previous counts leaked into the next grid");
     }
 
     // Ordinary single-choice recipes need a detached item, but no component hash just to register.
