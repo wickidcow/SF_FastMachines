@@ -12,6 +12,7 @@ import net.guizhanss.fastmachines.core.recipes.raw.RawRecipe
 import net.guizhanss.fastmachines.implementation.items.machines.base.BaseFastMachine
 import net.guizhanss.fastmachines.utils.items.isDisabled
 import org.bukkit.inventory.ItemStack
+import java.util.IdentityHashMap
 import java.util.logging.Level
 
 /**
@@ -118,7 +119,8 @@ abstract class RecipeLoader(
     }
 
     private fun sortRecipes() {
-        rawRecipes.sortByInputKey { it.inputKey() }
+        val labels = RegistrationLabels()
+        rawRecipes.sortByInputKey { recipe -> recipe.inputs.sortedInputKey { it.registrationKey(labels) } }
         if (FastMachines.debugEnabled()) {
             FastMachines.debug("Sorted raw recipes:")
             rawRecipes.forEachIndexed { index, rawRecipe ->
@@ -126,14 +128,24 @@ abstract class RecipeLoader(
             }
         }
     }
+}
 
-    private fun RawRecipe.inputKey() = inputs.sortedInputKey { it.registrationKey() }
+// Most repeated ingredients come from a nine-slot grid. Keep each quantity separate
+// and render larger addon amounts directly without sizing a table from item data.
+internal class RegistrationLabels {
+    private val counts = arrayOfNulls<IdentityHashMap<Any, String>>(10)
+
+    fun forAmount(amount: Int): IdentityHashMap<Any, String>? {
+        if (amount !in 1..9) return null
+        return counts[amount] ?: IdentityHashMap<Any, String>().also { counts[amount] = it }
+    }
 }
 
 // These strings are only for sorting. Actual ingredient equality and consumption stay typed.
-internal fun RecipeChoice.registrationKey(): String = when (this) {
-    is CraftingChoice -> exact.registrationKey()
-    is ExactChoice -> item.displayLabel(if (amount == 1) "x1" else "x$amount")
+@JvmOverloads
+internal fun RecipeChoice.registrationKey(labels: RegistrationLabels? = null): String = when (this) {
+    is CraftingChoice -> exact.registrationKey(labels)
+    is ExactChoice -> item.displayLabel(if (amount == 1) "x1" else "x$amount", labels?.forAmount(amount))
     is MultipleChoice -> choices.keys.uniformDisplayKey(amount)
     else -> choices.entries.displayKey()
 }

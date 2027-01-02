@@ -201,6 +201,20 @@ public final class BootstrapProbe extends JavaPlugin {
         require(format.invoke(null, workbenchInputs.get(0)).equals(keyA + "x20")
                 && format.invoke(null, exact.newInstance(keyC, 1)).equals(keyC + "x1"),
                 "Registration label changed for a Slimefun ingredient or plain material");
+        var labels = Class.forName(pkg + "core.recipes.loaders.RegistrationLabels", true, loader);
+        var cache = labels.getConstructor().newInstance();
+        var cachedFormat = format.getDeclaringClass().getMethod("registrationKey", format.getParameterTypes()[0], labels);
+        var decorated = new ItemStack(Material.STICK);
+        decorated.editMeta(meta -> meta.getPersistentDataContainer()
+                .set(new NamespacedKey("fixture", "stock"), PersistentDataType.LONG, 91L));
+        var decoratedKey = wrap.invoke(companion, decorated);
+        for (int amount : new int[] {1, 9, 2, 10, Integer.MAX_VALUE, 1}) {
+            for (Object key : List.of(keyA, keyB, typedKey, keyC, decoratedKey, keyC)) {
+                var ingredient = exact.newInstance(key, amount);
+                require(cachedFormat.invoke(null, ingredient, cache).equals(key + "x" + amount),
+                        "Sort cache confused ingredient metadata, definition or quantity");
+            }
+        }
         var retained = (List<?>) count.invoke(shared, (Object) grid);
         require(retained.equals(expected), "Reused tables changed the initial grid");
         require(count.invoke(shared, (Object) new ItemStack[] {copy, copy}).equals(List.of(exact.newInstance(keyA, 4))),
