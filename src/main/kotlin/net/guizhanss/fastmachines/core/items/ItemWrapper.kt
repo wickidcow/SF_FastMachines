@@ -2,6 +2,7 @@ package net.guizhanss.fastmachines.core.items
 
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItem
 import io.github.thebusybiscuit.slimefun4.utils.itemstack.ItemStackWrapper
+import java.util.IdentityHashMap
 import org.bukkit.Material
 import org.bukkit.inventory.ItemStack
 import org.bukkit.inventory.meta.ItemMeta
@@ -72,11 +73,19 @@ data class ItemWrapper private constructor(
 
     override fun toString(): String = displayLabel("")
 
-    // Render the sort suffix with the label, without building a second copy of a long name.
-    internal fun displayLabel(suffix: String): String {
+    // Use a cache only during one registration sort. Resolve the live item first:
+    // different templates can have the same material, and only display text is shared.
+    @JvmOverloads
+    internal fun displayLabel(suffix: String, labels: IdentityHashMap<Any, String>? = null): String {
         val sf = SlimefunItem.getByItem(baseItem)
-        if (sf != null) return "ItemWrapper(slimefunId=${sf.id})$suffix"
+        if (sf != null) {
+            labels?.get(sf)?.let { return it }
+            return "ItemWrapper(slimefunId=${sf.id})$suffix".also { labels?.put(sf, it) }
+        }
+        val type = baseItem.type
         val meta = baseItemMeta
-        return "ItemWrapper(type=${baseItem.type}${if (meta != null) ", meta=$meta" else ""})$suffix"
+        if (meta != null) return "ItemWrapper(type=$type, meta=$meta)$suffix"
+        labels?.get(type)?.let { return it }
+        return "ItemWrapper(type=$type)$suffix".also { labels?.put(type, it) }
     }
 }

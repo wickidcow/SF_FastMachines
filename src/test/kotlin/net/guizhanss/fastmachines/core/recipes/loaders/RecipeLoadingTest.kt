@@ -3,11 +3,27 @@ package net.guizhanss.fastmachines.core.recipes.loaders
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
 import net.guizhanss.fastmachines.FastMachines
 import net.guizhanss.fastmachines.implementation.items.machines.base.chargeAfterCrafts
 import net.guizhanss.fastmachines.implementation.items.machines.base.limitCraftsByEnergy
 
 class RecipeLoadingTest {
+    @Test
+    fun `sort labels are local to one load and one quantity`() {
+        val first = RegistrationLabels()
+        val item = Any()
+        val one = requireNotNull(first.forAmount(1))
+        one[item] = "x1"
+        assertSame(one, first.forAmount(1))
+        assertTrue(requireNotNull(first.forAmount(9)).isEmpty())
+        assertTrue(requireNotNull(RegistrationLabels().forAmount(1)).isEmpty())
+        assertNull(first.forAmount(10))
+        assertNull(first.forAmount(Int.MAX_VALUE))
+    }
+
     @Test
     fun `input keys match the previous ordering without changing or rerendering slots`() {
         val examples = listOf("ax2", "ax10", "bx1", "", "a||b", "ax2", "ax2,bx1", "c", "b", "ℕ🍵".repeat(128))
